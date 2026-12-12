@@ -18,7 +18,7 @@
    wait in memory (keep the app open) and go out when it is back.
    ========================================================================== */
 
-import { CLOUD, OLD_BROWSER_KEYS, DEFAULT_SETTINGS } from './config.js';
+import { CLOUD } from './config.js';
 import { storage, onStorageChange } from './storage.js';
 import { reloadFromStorage } from './store.js';
 
@@ -79,13 +79,10 @@ function hash(value) {
 }
 
 /* ------------------------------------------------------------- local data */
-function profileOf(settingsIn, seededIn) {
-  const settings = { ...settingsIn };
-  CLOUD.deviceOnlySettings.forEach((k) => { delete settings[k]; });
-  return { settings, seeded: (seededIn || []).slice().sort() };
-}
-
-const profileFromLocal = () => profileOf(storage.loadSettings(), storage.loadMeta().seeded);
+const profileFromLocal = () => ({
+  settings: { ...storage.loadSettings() },
+  seeded: (storage.loadMeta().seeded || []).slice().sort()
+});
 
 const byId = (list) => new Map((list || []).filter((x) => x && x.id).map((x) => [x.id, x]));
 
@@ -260,71 +257,6 @@ async function push() {
 /* A change made here that a running sync has not picked up yet. */
 let localChange = false;
 
-/* -------------------------------------------- changes left by version 1.x */
-/*
- * Versions before 2.0 kept a full copy in this browser and synced it to the
- * old database. A change that never reached it is "dirty" there (its hash
- * differs from the one recorded as synced). Those changes are applied on top
- * of the downloaded data, so they are sent to the new table; the old copy is
- * deleted from this browser once they have gone out.
- */
-let oldKeysPending = false;
-
-function takeOldBrowserData() {
-  let ls;
-  try { ls = window.localStorage; ls.getItem('x'); } catch (e) { return; }
-  const read = (k) => { try { return JSON.parse(ls.getItem(k)); } catch (e) { return null; } };
-  const hasOld = OLD_BROWSER_KEYS.data.concat(OLD_BROWSER_KEYS.sync, OLD_BROWSER_KEYS.other).some((k) => ls.getItem(k) !== null);
-  if (!hasOld) return;
-
-  const sync = read(OLD_BROWSER_KEYS.sync);
-  let taken = 0;
-  if (sync && sync.synced) {
-    const synced = sync.synced;
-    const old = {
-      program: byId(read('wt.programs')),
-      exercise: byId(read('wt.exercises')),
-      session: byId(read('wt.sessions'))
-    };
-    const local = localSnapshot();
-    ['program', 'exercise', 'session'].forEach((kind) => {
-      old[kind].forEach((record, id) => {
-        if (hash(record) !== (synced[keyOf(kind, id)] || null)) { local[kind].set(id, record); taken += 1; }
-      });
-    });
-    Object.keys(synced).forEach((key) => {
-      const [kind, id] = splitKey(key);
-      if (!old[kind] || old[kind].has(id)) return;
-      if (local[kind].delete(id)) taken += 1;      // deleted there, never sent
-    });
-    const oldSettings = read('wt.settings');
-    const oldMeta = read('wt.meta') || {};
-    if (oldSettings) {
-      const oldProfile = profileOf({ ...DEFAULT_SETTINGS, ...oldSettings }, oldMeta.seeded);
-      if (hash(oldProfile) !== (synced[keyOf('profile', PROFILE_ID)] || null)) {
-        const p = local.profile.get(PROFILE_ID);
-        local.profile.set(PROFILE_ID, { settings: { ...p.settings, ...oldProfile.settings }, seeded: p.seeded });
-        taken += 1;
-      }
-    }
-    if (taken) {
-      writeSnapshot(local);
-      console.info(`[cloud] ${taken} change(s) from the previous version will be sent`);
-    }
-  }
-  oldKeysPending = true;
-  if (!taken) clearOldBrowserData();
-}
-
-function clearOldBrowserData() {
-  oldKeysPending = false;
-  try {
-    OLD_BROWSER_KEYS.data.concat(OLD_BROWSER_KEYS.sync, OLD_BROWSER_KEYS.other)
-      .forEach((k) => window.localStorage.removeItem(k));
-    window.sessionStorage.removeItem('wt.unlock');
-  } catch (e) { /* private mode */ }
-}
-
 /* ------------------------------------------------------------- scheduling */
 let running = null;
 let again = false;
@@ -350,7 +282,6 @@ export function syncNow() {
       setStatus({ syncing: true, error: null });
       localChange = false;
       result.pushed = await push();
-      if (oldKeysPending) clearOldBrowserData();
       if (canApplyRemote()) {
         result.pulled = await pull();
         if (result.pulled) result.pushed += await push();   // a merged profile may need sending back
@@ -378,7 +309,7 @@ export function scheduleSync(delay = CLOUD.syncDelayMs) {
 }
 
 /** True while a change made here has not reached Supabase yet. */
-export const hasUnsent = () => Boolean(localChange || status.pending || oldKeysPending);
+export const hasUnsent = () => Boolean(localChange || status.pending);
 
 /**
  * Download everything and start syncing. Throws if Supabase can't be
@@ -401,7 +332,6 @@ export async function initCloud({ client, user, canApply, onRemoteData: onData }
     known.set(keyOf(r.kind, r.id), { h: hash(r.data), u: r.updated_at });
   });
   writeSnapshot(snap);
-  takeOldBrowserData();
 
   onStorageChange(() => { localChange = true; scheduleSync(); });
   status.loaded = true;

@@ -70,10 +70,6 @@ How the app uses it (`js/cloud.js`):
   while changes are waiting or a workout is open.
 - The only thing kept in the browser is the exercise-image lookup cache (public catalogue links).
 
-Versions before 2.0 kept a full copy in the browser and synced it to an older Supabase project. The first
-time 2.0 opens where such a copy exists, it sends any change that never reached the old database to the new
-table, then deletes the copy.
-
 ---
 
 ## Manual test checklist
@@ -175,6 +171,9 @@ table, then deletes the copy.
 ---
 
 ## Changelog
+
+**2.0.1**
+- Clean-up after the move: removed the one-time hand-over of data from version 1.x browsers (it can no longer run: the old address now forwards here) and the unused sign-in form styles
 
 **2.0.0**
 - Moved to the shared Supabase project "Meshari Applications" (table `tracker_records`) and to https://tracker.meshari.app

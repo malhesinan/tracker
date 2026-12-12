@@ -7,7 +7,7 @@ export const APP = {
   name: 'Workout Tracker',
   shortName: 'Workout',
   tagline: 'Training log',
-  version: '2.0.0',
+  version: '2.0.1',
   schemaVersion: 4
 };
 
@@ -24,16 +24,6 @@ export const STORAGE_KEYS = {
   meta:       PREFIX + 'meta',
   backup:     PREFIX + 'backup',
   imageCache: PREFIX + 'imagecache'
-};
-
-/* What versions before 2.0 kept in this browser. 2.0 sends any change that
-   never reached the old database to the new one, then deletes these. */
-export const OLD_BROWSER_KEYS = {
-  data: ['wt.programs', 'wt.exercises', 'wt.sessions', 'wt.settings', 'wt.meta', 'wt.backup'],
-  sync: 'wt.sync',
-  other: ['wt.auth', 'wt.unlock',
-    'redline.programs', 'redline.exercises', 'redline.sessions', 'redline.settings',
-    'redline.meta', 'redline.backup', 'redline.unlock']
 };
 
 /* ---------------------------------------------------------------------------
@@ -61,9 +51,7 @@ export const IMAGE_SOURCE = {
    ------------------------------------------------------------------------ */
 export const CLOUD = {
   table: 'tracker_records',
-  syncDelayMs: 2000,
-  /* Settings that never go to Supabase (from older versions). */
-  deviceOnlySettings: ['rememberUnlock', 'firstRun']
+  syncDelayMs: 2000
 };
 
 export const DEFAULT_SETTINGS = {
