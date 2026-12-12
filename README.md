@@ -8,7 +8,7 @@ plain HTML, CSS and ES modules.
   (the custom domain lives in the repo's Pages settings; `CNAME` is kept for reference).
 - Data lives only in Supabase (shared project "Meshari Applications", ref `owrcahkigdriklkgvqha`, Mumbai),
   table `public.tracker_records`. Nothing personal is kept in the browser — see **Where the data lives**.
-- Sign-in: `meshari-auth.js` (shared module, v1.0.0, unchanged copy). A new device asks for email and
+- Sign-in: `meshari-auth.js` (shared module, v1.1.0, unchanged copy). A new device asks for email and
   password once; after that it opens straight away. One sign-in per device covers every `*.meshari.app` app.
   **More → Account** has **Devices** and **Sign out this device**.
 
@@ -171,6 +171,9 @@ How the app uses it (`js/cloud.js`):
 ---
 
 ## Changelog
+
+**2.0.2**
+- Shared sign-in updated to `meshari-auth.js` v1.1.0: on the iPhone Home Screen app the sign-in is kept in the app's own storage, so leaving the app unopened for 7+ days no longer asks for the password again (Safari tabs unchanged)
 
 **2.0.1**
 - Clean-up after the move: removed the one-time hand-over of data from version 1.x browsers (it can no longer run: the old address now forwards here) and the unused sign-in form styles

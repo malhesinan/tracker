@@ -9,7 +9,7 @@
    itself once nothing is waiting to be sent (see app.js).
    ========================================================================== */
 
-const VERSION = 'workout-tracker-v2.0.1';
+const VERSION = 'workout-tracker-v2.0.2';
 const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js';
 const SHELL = [
   './',
