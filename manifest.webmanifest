@@ -1,7 +1,7 @@
 {
   "name": "Workout Tracker",
   "short_name": "Workout",
-  "description": "A personal training log built for the gym floor. Works offline.",
+  "description": "A personal training log built for the gym floor.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

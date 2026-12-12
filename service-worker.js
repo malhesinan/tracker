@@ -1,17 +1,21 @@
 /* ============================================================================
    SERVICE WORKER
    ----------------------------------------------------------------------------
-   The whole app is precached on install, so every screen works with no signal.
-   Strategy: cache-first for app files (instant launch), with a quiet network
-   refresh. Bump VERSION on every deploy: a changed worker re-downloads the
-   whole shell, takes over at once, and the page reloads itself (see app.js).
+   The app's files are precached on install for an instant launch (with no
+   signal it opens to "Can't reach your data"). Strategy: cache-first for app
+   files, with a quiet network refresh. No app data is ever stored here: it
+   lives only in Supabase. Bump VERSION on every deploy: a changed worker
+   re-downloads the whole shell, takes over at once, and the page reloads
+   itself once nothing is waiting to be sent (see app.js).
    ========================================================================== */
 
-const VERSION = 'workout-tracker-v1.6.1';
+const VERSION = 'workout-tracker-v2.0.0';
+const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js';
 const SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './meshari-auth.js',
   './css/styles.css',
   './js/app.js',
   './js/config.js',
@@ -25,7 +29,6 @@ const SHELL = [
   './js/data/exercises.js',
   './js/data/seed.js',
   './js/ui/components.js',
-  './js/ui/signin.js',
   './js/ui/train.js',
   './js/ui/workout.js',
   './js/ui/program.js',
@@ -63,7 +66,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Cloud sync talks to Supabase directly and must never be served from cache.
+  // Data and sign-in go to Supabase directly and are never served from cache.
   if (url.hostname.endsWith('.supabase.co') || url.pathname.startsWith('/rest/v1/') || url.pathname.startsWith('/auth/v1/')) return;
 
   // Navigation: serve the shell so a cold offline launch still works.
@@ -95,6 +98,20 @@ self.addEventListener('fetch', (event) => {
           .catch(() => cached);
         return cached || network;
       })
+    );
+    return;
+  }
+
+  // The pinned supabase-js file (loaded by meshari-auth.js): never changes, so cache first.
+  if (request.url === SUPABASE_JS) {
+    event.respondWith(
+      caches.match(request).then((cached) => cached || fetch(request).then((response) => {
+        if (response && (response.ok || response.type === 'opaque')) {
+          const copy = response.clone();
+          caches.open(VERSION).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      }))
     );
     return;
   }

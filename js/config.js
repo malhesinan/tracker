@@ -7,12 +7,15 @@ export const APP = {
   name: 'Workout Tracker',
   shortName: 'Workout',
   tagline: 'Training log',
-  version: '1.6.1',
+  version: '2.0.0',
   schemaVersion: 4
 };
 
 const PREFIX = 'wt.';
 
+/* Data lives only in Supabase (see cloud.js). The one thing kept in this
+   browser is the exercise-image lookup cache: public catalogue links, no
+   personal data. */
 export const STORAGE_KEYS = {
   programs:   PREFIX + 'programs',
   exercises:  PREFIX + 'exercises',
@@ -20,21 +23,17 @@ export const STORAGE_KEYS = {
   settings:   PREFIX + 'settings',
   meta:       PREFIX + 'meta',
   backup:     PREFIX + 'backup',
-  unlock:     PREFIX + 'unlock',      // passcode era (removed in 1.6.1); only cleared now
-  imageCache: PREFIX + 'imagecache',
-  auth:       PREFIX + 'auth',
-  sync:       PREFIX + 'sync'
+  imageCache: PREFIX + 'imagecache'
 };
 
-/* Keys used by version 1.0 (app name "REDLINE"). Migrated once, then ignored. */
-export const LEGACY_KEYS = {
-  programs:  'redline.programs',
-  exercises: 'redline.exercises',
-  sessions:  'redline.sessions',
-  settings:  'redline.settings',
-  meta:      'redline.meta',
-  backup:    'redline.backup',
-  unlock:    'redline.unlock'
+/* What versions before 2.0 kept in this browser. 2.0 sends any change that
+   never reached the old database to the new one, then deletes these. */
+export const OLD_BROWSER_KEYS = {
+  data: ['wt.programs', 'wt.exercises', 'wt.sessions', 'wt.settings', 'wt.meta', 'wt.backup'],
+  sync: 'wt.sync',
+  other: ['wt.auth', 'wt.unlock',
+    'redline.programs', 'redline.exercises', 'redline.sessions', 'redline.settings',
+    'redline.meta', 'redline.backup', 'redline.unlock']
 };
 
 /* ---------------------------------------------------------------------------
@@ -57,17 +56,13 @@ export const IMAGE_SOURCE = {
 };
 
 /* ---------------------------------------------------------------------------
-   Cloud sync — Supabase. Leave both empty to keep the app device-only.
-   The anon key is designed to be public: Row Level Security in
-   supabase/schema.sql limits every row to the account that owns it.
+   Data — Supabase project "Meshari Applications", table tracker_records.
+   Sign-in and the Supabase address/key come from meshari-auth.js.
    ------------------------------------------------------------------------ */
 export const CLOUD = {
-  url: 'https://evmqjvtinsounlcgmtnk.supabase.co',
-  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV2bXFqdnRpbnNvdW5sY2dtdG5rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MTQ2MDcsImV4cCI6MjEwNzQ5MDYwN30.iD-yAjvxantlLXEwQ6zlbr66zAIy0ScoHceoHSGbOHM',
-  table: 'records',
+  table: 'tracker_records',
   syncDelayMs: 2000,
-  /* Settings that belong to one device and are never synced.
-     ('rememberUnlock' is from the removed passcode lock: kept here so an old value is never uploaded.) */
+  /* Settings that never go to Supabase (from older versions). */
   deviceOnlySettings: ['rememberUnlock', 'firstRun']
 };
 
@@ -82,8 +77,7 @@ export const DEFAULT_SETTINGS = {
   keepAwake: true,
   weekStartsOn: 0,             // 0 = Sunday
   confirmDeletes: true,
-  exerciseImages: true,        // fetch demonstration images from ExerciseDB
-  firstRun: true
+  exerciseImages: true         // fetch demonstration images from ExerciseDB
 };
 
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

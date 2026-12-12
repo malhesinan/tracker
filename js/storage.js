@@ -1,47 +1,33 @@
 /* ============================================================================
    STORAGE
    ----------------------------------------------------------------------------
-   Every read and write goes through this module. The UI never touches
-   localStorage directly, so the adapter below can be replaced with IndexedDB
-   or a cloud backend without changing a single screen.
+   Every read and write goes through this module, so the screens never know
+   where data lives. Since 2.0 the working copy is held in memory only: it is
+   loaded from Supabase at start (cloud.js) and every change is sent back
+   there. Nothing personal is kept in this browser. The one exception is the
+   exercise-image lookup cache (public catalogue links), kept in localStorage.
    ========================================================================== */
 
-import { STORAGE_KEYS, LEGACY_KEYS, DEFAULT_SETTINGS, APP } from './config.js';
+import { STORAGE_KEYS, DEFAULT_SETTINGS, APP } from './config.js';
 
-/* --- adapter ------------------------------------------------------------- */
+/* --- adapters ------------------------------------------------------------ */
+/* Records are kept as JSON text, so every load hands out a fresh copy —
+   exactly as the localStorage version did. */
 const memory = new Map();
-let usingMemory = false;
-
-function probe() {
-  try {
-    const k = '__wt_probe__';
-    localStorage.setItem(k, '1');
-    localStorage.removeItem(k);
-    return true;
-  } catch (e) {
-    return false;
-  }
-}
-usingMemory = !probe();
-
 const adapter = {
-  get(key) {
-    if (usingMemory) return memory.has(key) ? memory.get(key) : null;
-    return localStorage.getItem(key);
-  },
-  set(key, value) {
-    if (usingMemory) { memory.set(key, value); return; }
-    localStorage.setItem(key, value);
-  },
-  remove(key) {
-    if (usingMemory) { memory.delete(key); return; }
-    localStorage.removeItem(key);
-  }
+  get(key)        { return memory.has(key) ? memory.get(key) : null; },
+  set(key, value) { memory.set(key, value); },
+  remove(key)     { memory.delete(key); }
 };
 
-export const storageIsPersistent = () => !usingMemory;
+/* This browser's own storage, for the image cache only. */
+const device = {
+  get(key)        { try { return localStorage.getItem(key); } catch (e) { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* full or private mode */ } },
+  remove(key)     { try { localStorage.removeItem(key); } catch (e) { /* private mode */ } }
+};
 
-/* --- change notifications (used by cloud sync) --------------------------- */
+/* --- change notifications (used by cloud.js) ----------------------------- */
 let changeListener = null;
 let notifyMuted = 0;
 
@@ -53,29 +39,10 @@ function notify(kind = 'data') {
   try { changeListener(kind); } catch (e) { console.warn('[storage] change listener failed', e); }
 }
 
-/* --- one-time migration from the 1.0 key prefix ------------------------- */
-function migrateLegacyKeys() {
-  try {
-    if (adapter.get(STORAGE_KEYS.meta)) return;          // already on the new keys
-    let moved = 0;
-    Object.keys(LEGACY_KEYS).forEach((name) => {
-      const old = adapter.get(LEGACY_KEYS[name]);
-      if (old !== null && old !== undefined) {
-        adapter.set(STORAGE_KEYS[name], old);
-        moved += 1;
-      }
-    });
-    if (moved) console.info(`[storage] migrated ${moved} keys from the previous app name`);
-  } catch (e) {
-    console.warn('[storage] migration skipped', e);
-  }
-}
-migrateLegacyKeys();
-
 /* --- json helpers -------------------------------------------------------- */
-function read(key, fallback) {
+function read(key, fallback, from = adapter) {
   try {
-    const raw = adapter.get(key);
+    const raw = from.get(key);
     if (raw === null || raw === undefined) return fallback;
     const parsed = JSON.parse(raw);
     return parsed === null || parsed === undefined ? fallback : parsed;
@@ -85,9 +52,9 @@ function read(key, fallback) {
   }
 }
 
-function write(key, value) {
+function write(key, value, to = adapter) {
   try {
-    adapter.set(key, JSON.stringify(value));
+    to.set(key, JSON.stringify(value));
     return true;
   } catch (e) {
     console.error('[storage] write failed:', key, e);
@@ -113,41 +80,30 @@ export const storage = {
   loadMeta()                { return read(STORAGE_KEYS.meta, { schemaVersion: APP.schemaVersion, createdAt: Date.now(), seeded: [] }); },
   saveMeta(meta)            { return write(STORAGE_KEYS.meta, meta); },
 
-  loadImageCache()          { return read(STORAGE_KEYS.imageCache, null); },
-  saveImageCache(cache)     { return write(STORAGE_KEYS.imageCache, cache); },
-  clearImageCache()         { adapter.remove(STORAGE_KEYS.imageCache); },
+  loadImageCache()          { return read(STORAGE_KEYS.imageCache, null, device); },
+  saveImageCache(cache)     { return write(STORAGE_KEYS.imageCache, cache, device); },
+  clearImageCache()         { device.remove(STORAGE_KEYS.imageCache); },
 
-  /* Cloud sync bookkeeping. Never exported, never synced. */
-  loadAuth()                { return read(STORAGE_KEYS.auth, null); },
-  saveAuth(auth)            { if (auth) write(STORAGE_KEYS.auth, auth); else adapter.remove(STORAGE_KEYS.auth); },
-  loadSyncState()           { return read(STORAGE_KEYS.sync, null); },
-  saveSyncState(state)      { if (state) write(STORAGE_KEYS.sync, state); else adapter.remove(STORAGE_KEYS.sync); },
-
-  /** Run fn without firing change notifications — for writes that came from the cloud. */
+  /** Run fn without firing change notifications — for writes that came from Supabase. */
   quietly(fn) {
     notifyMuted += 1;
     try { return fn(); } finally { notifyMuted -= 1; }
   },
 
-  /* The passcode lock was removed in 1.6.1. Clears the unlock flag older versions kept. */
-  forgetUnlock() {
-    try { sessionStorage.removeItem(STORAGE_KEYS.unlock); } catch (e) { /* private mode */ }
-    adapter.remove(STORAGE_KEYS.unlock);
-    adapter.remove(LEGACY_KEYS.unlock);
-  },
-
   /* --- safety net ------------------------------------------------------- */
-  /** Snapshot everything before a destructive operation. */
+  /** Snapshot everything before a destructive operation (kept in Supabase as the 'backup' record). */
   makeBackup(reason) {
     const payload = {
       reason,
       takenAt: Date.now(),
       data: storage.exportAll()
     };
-    return write(STORAGE_KEYS.backup, payload);
+    const ok = write(STORAGE_KEYS.backup, payload);
+    notify();
+    return ok;
   },
-  loadBackup()  { return read(STORAGE_KEYS.backup, null); },
-  clearBackup() { adapter.remove(STORAGE_KEYS.backup); },
+  loadBackup()        { return read(STORAGE_KEYS.backup, null); },
+  saveBackup(backup)  { if (backup) write(STORAGE_KEYS.backup, backup); else adapter.remove(STORAGE_KEYS.backup); notify(); },
 
   /* --- export / import -------------------------------------------------- */
   exportAll() {
@@ -241,7 +197,7 @@ export const storage = {
     return true;
   },
 
-  /** Wipe everything (a backup is written first). */
+  /** Wipe everything in the account (a backup is written first and kept). */
   resetAll() {
     storage.makeBackup('before-reset');
     adapter.remove(STORAGE_KEYS.programs);
@@ -249,7 +205,7 @@ export const storage = {
     adapter.remove(STORAGE_KEYS.sessions);
     adapter.remove(STORAGE_KEYS.settings);
     adapter.remove(STORAGE_KEYS.meta);
-    adapter.remove(STORAGE_KEYS.imageCache);
+    device.remove(STORAGE_KEYS.imageCache);
     notify('reset');
   }
 };

@@ -4,12 +4,12 @@
 
 import { el, download, longDate, num, mmss, relativeDay, timeOfDay } from '../util.js';
 import { APP, IMAGE_SOURCE } from '../config.js';
-import { storage, storageIsPersistent } from '../storage.js';
+import { storage } from '../storage.js';
 import {
   getSettings, updateSettings, reloadFromStorage, completedSessions, getPrograms, allExercises
 } from '../store.js';
 import { syncImages, imageCacheInfo, clearImages, imageFor } from '../images.js';
-import { cloudStatus, cloudConfigured, onCloudStatus, signIn, signOut, syncNow } from '../cloud.js';
+import { cloudStatus, onCloudStatus, syncNow, hasUnsent } from '../cloud.js';
 import { setLabel } from '../prescription.js';
 import { sessionTotals, summaryStats } from '../stats.js';
 import {
@@ -64,8 +64,8 @@ export function renderMore(root, ctx) {
     { label: 'Programmes', hint: `${getPrograms().length} saved`, run: () => ctx.go({ tab: 'program', name: 'programList' }) }
   ]));
 
-  /* ------------------------------------------------------------ cloud */
-  screen.appendChild(sectionHead('Cloud sync'));
+  /* ------------------------------------------------------------ account */
+  screen.appendChild(sectionHead('Account'));
   screen.appendChild(cloudCard(ctx));
 
   /* ------------------------------------------------------------ data */
@@ -82,7 +82,7 @@ export function renderMore(root, ctx) {
     { label: 'Export workout history', hint: 'CSV, one row per set', run: exportCSV },
     { label: 'Import data', hint: 'Validated before anything is replaced', run: () => importFlow(ctx) },
     { label: 'Restore last backup', hint: backupHint(), run: () => restoreBackup(ctx) },
-    { label: 'Reset application', hint: 'Delete everything on this device', danger: true, run: () => resetFlow(ctx) }
+    { label: 'Reset application', hint: 'Delete everything in your account', danger: true, run: () => resetFlow(ctx) }
   ]));
 
   /* ------------------------------------------------------------ about */
@@ -90,8 +90,8 @@ export function renderMore(root, ctx) {
   const about = el('div', { class: 'card' });
   about.appendChild(kv('Version', `${APP.name} ${APP.version}`));
   about.appendChild(kv('Data schema', `v${APP.schemaVersion}`));
-  about.appendChild(kv('Storage', storageIsPersistent() ? 'On this device' : 'Memory only — private mode'));
-  about.appendChild(kv('Offline', navigator.onLine ? 'Online' : 'Offline — app still works'));
+  about.appendChild(kv('Storage', 'Your account (Supabase)'));
+  about.appendChild(kv('Connection', navigator.onLine ? 'Online' : 'Offline — changes wait in memory'));
   screen.appendChild(about);
 
   const install = el('button', { class: 'btn btn-block btn-outline', type: 'button', text: 'INSTALL ON IPHONE', style: 'margin-top:12px' });
@@ -103,89 +103,58 @@ export function renderMore(root, ctx) {
   ]));
 }
 
-/* ------------------------------------------------------------ cloud sync */
+/* ------------------------------------------------------------ account */
 function cloudCard(ctx) {
   const card = el('div', { class: 'card' });
-  const st = cloudStatus();
-
-  if (!st.configured) {
-    card.appendChild(el('div', { class: 'hint', style: 'margin-top:0', text:
-      'Everything is stored on this device only. Cloud sync is switched off until a Supabase project is added to js/config.js — see "Cloud sync" in the README.' }));
-    return card;
-  }
-
-  if (!st.signedIn) {
-    const email = el('input', { class: 'input', type: 'email', autocomplete: 'username', placeholder: 'you@example.com', 'aria-label': 'Email' });
-    const password = el('input', { class: 'input', type: 'password', autocomplete: 'current-password', placeholder: 'Password', 'aria-label': 'Password', style: 'margin-top:8px' });
-    const message = el('div', { class: 'hint', text: st.error && /sign in/i.test(st.error) ? st.error :
-      'Sign in to back up this device and keep your other devices in step. The first sign-in uploads everything stored here.' });
-    const btn = el('button', { class: 'btn btn-block btn-primary', type: 'button', text: 'SIGN IN', style: 'margin-top:12px' });
-
-    const submit = async () => {
-      if (!email.value.trim() || !password.value) { (email.value.trim() ? password : email).focus(); return; }
-      btn.disabled = true;
-      btn.textContent = 'SIGNING IN…';
-      try {
-        const result = await signIn(email.value.trim(), password.value);
-        toast(result && result.pushed ? `Signed in · ${result.pushed} records uploaded` : 'Signed in · synced');
-        ctx.rerender();
-      } catch (e) {
-        message.textContent = e.message || 'Sign-in failed';
-        message.style.color = 'var(--accent-bright)';
-        btn.disabled = false;
-        btn.textContent = 'SIGN IN';
-        if (cloudStatus().signedIn) ctx.rerender();   // signed in, but the first sync failed
-      }
-    };
-    btn.addEventListener('click', submit);
-    password.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
-
-    card.append(email, password, btn, message);
-    return card;
-  }
-
-  card.appendChild(kv('Account', st.email || 'Signed in'));
+  const auth = window.MeshariAuth;
+  card.appendChild(kv('Signed in as', (auth && auth.user && auth.user.email) || 'Signed in'));
   const statusValue = el('div', { class: 'v' });
-  card.appendChild(el('div', { class: 'kv' }, [el('div', { class: 'k', text: 'Status' }), statusValue]));
+  card.appendChild(el('div', { class: 'kv' }, [el('div', { class: 'k', text: 'Data' }), statusValue]));
   const errorLine = el('div', { class: 'hint' });
   card.appendChild(errorLine);
 
   const paint = (now) => {
-    statusValue.textContent = now.syncing ? 'Syncing…'
-      : now.lastSyncAt ? `Synced ${relativeDay(now.lastSyncAt).toLowerCase()} ${timeOfDay(now.lastSyncAt)}` : 'Not synced yet';
-    errorLine.textContent = now.error || '';
-    errorLine.style.display = now.error ? '' : 'none';
-    errorLine.style.color = now.error ? 'var(--accent-bright)' : '';
+    const waiting = hasUnsent();
+    statusValue.textContent = now.syncing ? 'Saving…'
+      : waiting ? 'Not saved yet'
+      : now.lastSyncAt ? `Saved ${relativeDay(now.lastSyncAt).toLowerCase()} ${timeOfDay(now.lastSyncAt)}` : 'Saved';
+    const msg = now.error
+      ? (waiting ? `${now.error}. Keep the app open: changes are sent when the connection is back.` : now.error)
+      : '';
+    errorLine.textContent = msg;
+    errorLine.style.display = msg ? '' : 'none';
+    errorLine.style.color = msg ? 'var(--accent-bright)' : '';
   };
-  paint(st);
-  const off = onCloudStatus((now) => {
-    if (!now.signedIn) { off(); return; }   // the app shows the sign-in screen
-    paint(now);
-  });
-  ctx.onLeave(off);
+  paint(cloudStatus());
+  ctx.onLeave(onCloudStatus(paint));
 
   const syncBtn = el('button', { class: 'btn btn-block btn-outline', type: 'button', text: 'SYNC NOW', style: 'margin-top:12px' });
   syncBtn.addEventListener('click', async () => {
     syncBtn.disabled = true;
     try {
       const r = await syncNow();
-      toast(r && r.pushed ? `Synced · ${r.pushed} records uploaded` : 'Up to date');
+      toast(r && r.pushed ? `Saved · ${r.pushed} change${r.pushed === 1 ? '' : 's'} sent` : 'Up to date');
     } catch (e) {
-      toast('Sync failed', 'warn');
+      toast('Couldn’t reach your data', 'warn');
     } finally {
       syncBtn.disabled = false;
     }
   });
 
-  const outBtn = el('button', { class: 'btn btn-block btn-ghost', type: 'button', text: 'SIGN OUT', style: 'margin-top:8px' });
+  const devicesBtn = el('button', { class: 'btn btn-block btn-outline', type: 'button', text: 'DEVICES', style: 'margin-top:8px' });
+  devicesBtn.addEventListener('click', () => { if (auth) auth.openDevices(); });
+
+  const outBtn = el('button', { class: 'btn btn-block btn-ghost', type: 'button', text: 'SIGN OUT THIS DEVICE', style: 'margin-top:8px' });
   outBtn.addEventListener('click', () => confirmSheet({
-    title: 'Sign out',
-    message: 'You will need your email and password to open the app on this device again. Everything stored here stays, and your cloud copy is untouched.',
+    title: 'Sign out this device',
+    message: hasUnsent()
+      ? 'Some changes have not reached your account yet and will be lost. Signing out also signs this device out of your other meshari.app apps.'
+      : 'This device will ask for your email and password next time. It also signs this device out of your other meshari.app apps. Your data stays in your account.',
     confirmLabel: 'Sign out',
-    onConfirm: async () => { await signOut(); toast('Signed out'); }
+    onConfirm: () => { if (auth) auth.signOut(); }
   }));
 
-  card.append(syncBtn, outBtn);
+  card.append(syncBtn, devicesBtn, outBtn);
   return card;
 }
 
@@ -361,7 +330,7 @@ function showImportResult(result, payload, ctx) {
 
   if (!result.ok) {
     body.appendChild(el('div', { class: 'h2', style: 'color:var(--accent-bright);margin-bottom:12px', text: 'Import rejected' }));
-    body.appendChild(el('p', { class: 'small muted', style: 'margin-bottom:12px', text: 'Nothing on this device has been changed.' }));
+    body.appendChild(el('p', { class: 'small muted', style: 'margin-bottom:12px', text: 'Nothing in your account has been changed.' }));
     result.errors.forEach((e) => body.appendChild(el('div', { class: 'cue', style: 'margin-bottom:8px', text: e })));
     sheet({ title: 'Import', body, actions: [{ label: 'Close', onClick: ({ close }) => close() }] });
     return;
@@ -374,7 +343,7 @@ function showImportResult(result, payload, ctx) {
   ]));
   result.warnings.forEach((w) => body.appendChild(el('div', { class: 'cue', style: 'margin-bottom:8px', text: w })));
   body.appendChild(el('p', { class: 'small muted', style: 'line-height:1.6', text:
-    'Replace overwrites everything currently on this device. Merge keeps what you have and only adds records that are not already here. Either way a backup of the current data is written first.' }));
+    'Replace overwrites everything currently in your account. Merge keeps what you have and only adds records that are not already there. Either way a backup of the current data is written first.' }));
 
   sheet({
     title: 'Import data',
@@ -398,7 +367,7 @@ function showImportResult(result, payload, ctx) {
           close();
           confirmSheet({
             title: 'Replace all data',
-            message: 'Everything currently stored on this device will be replaced by the file contents.',
+            message: 'Everything currently in your account will be replaced by the file contents.',
             confirmLabel: 'Replace',
             onConfirm: () => {
               storage.applyImport(payload);
@@ -432,9 +401,7 @@ function restoreBackup(ctx) {
 function resetFlow(ctx) {
   confirmSheet({
     title: 'Reset application',
-    message: cloudStatus().signedIn
-      ? 'Everything on this device will be deleted, then downloaded again from your cloud copy on the next sync. Your cloud data is not touched. A local backup is written first.'
-      : 'Every programme, workout and custom exercise on this device will be deleted. A backup is written first and can be restored from this screen. Export first if the data matters.',
+    message: 'Every programme, workout and custom exercise in your account will be deleted, on every device. A backup is written first and can be restored from this screen. Export first if the data matters.',
     confirmLabel: 'Delete everything',
     onConfirm: () => {
       storage.resetAll();
@@ -452,7 +419,7 @@ function showInstall() {
     ['1', 'Open the app in Safari', 'Chrome on iOS cannot install web apps.'],
     ['2', 'Tap the Share button', 'The square with an arrow, in the toolbar.'],
     ['3', 'Choose "Add to Home Screen"', 'Scroll down the share sheet if you do not see it.'],
-    ['4', 'Tap Add', 'Workout Tracker now launches full screen with no browser chrome, and works with no signal.']
+    ['4', 'Tap Add', 'Workout Tracker now launches full screen with no browser chrome.']
   ];
   steps.forEach(([n, title, hint]) => {
     body.appendChild(el('div', { class: 'row', style: 'align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--border)' }, [

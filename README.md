@@ -1,12 +1,16 @@
 # Workout Tracker — personal training log
 
-A mobile-first, offline-first workout logger. No build step, no dependencies.
-Plain HTML, CSS and ES modules, with optional cloud sync to Supabase.
+Mobile-first workout logger. Part of meshari.app. No build step, no dependencies:
+plain HTML, CSS and ES modules.
 
-Opening the app asks for your email and password once per device (your
-Supabase account, see **Cloud sync** below). The device then stays signed in
-until **More → Sign out** on that device. Without cloud sync configured, the
-app opens straight away. There is no passcode.
+- Live: https://tracker.meshari.app
+- Hosting: GitHub Pages, published by `.github/workflows/static.yml` on every push to `main`
+  (the custom domain lives in the repo's Pages settings; `CNAME` is kept for reference).
+- Data lives only in Supabase (shared project "Meshari Applications", ref `owrcahkigdriklkgvqha`, Mumbai),
+  table `public.tracker_records`. Nothing personal is kept in the browser — see **Where the data lives**.
+- Sign-in: `meshari-auth.js` (shared module, v1.0.0, unchanged copy). A new device asks for email and
+  password once; after that it opens straight away. One sign-in per device covers every `*.meshari.app` app.
+  **More → Account** has **Devices** and **Sign out this device**.
 
 Exercise images come from the ExerciseDB free tier operated by AscendAPI —
 a public endpoint, no key and no sign-up. Only the image links are stored;
@@ -20,25 +24,13 @@ exercises are matched by downloading the catalogue from **More → Exercise imag
 The app uses ES modules and a service worker, so it must be served over HTTP —
 opening `index.html` from the file system will not work.
 
-**Locally**
-
 ```bash
 cd tracker
 python3 -m http.server 8000
-# then open http://localhost:8000 on your computer,
-# or http://<your-computer-ip>:8000 on your iPhone (same Wi-Fi)
+# then open http://localhost:8000
 ```
 
-**On the internet (needed for "Add to Home Screen" to work properly)**
-
-Any static host works. The whole folder is the site.
-
-- Netlify: drag the folder onto https://app.netlify.com/drop
-- Vercel: `npx vercel deploy --prod` inside the folder
-- GitHub Pages: push the folder to a repo, Settings → Pages → deploy from branch
-- Cloudflare Pages: connect the repo, no build command, output directory `/`
-
-HTTPS is required for the service worker (except on `localhost`).
+Sign-in works on localhost too (the session is then kept in that site's storage, not the shared cookie).
 
 ## Install on iPhone
 
@@ -52,57 +44,35 @@ dumbbell icon appears on the Home Screen under the name **Workout**.
 
 ## Where the data lives
 
-The phone is always the working copy: every screen reads and writes
-`localStorage`, so the app works with no signal. With **cloud sync** switched
-on, changes are also copied to a Supabase database and other signed-in
-devices pick them up.
+`public.tracker_records` in the shared Supabase project, one row per record:
 
-### Cloud sync (Supabase)
-
-One-time setup, about ten minutes:
-
-1. Create a free project at https://supabase.com.
-2. **SQL Editor → New query**, paste the contents of `supabase/schema.sql`, **Run**.
-   This creates the `records` table, locks every row to its owner (Row Level
-   Security) and adds two read-only views, `workout_sessions` and
-   `workout_sets` (one row per set), for querying your history.
-3. **Authentication → Sign In / Providers**: turn off **Allow new users to sign up**,
-   so nobody else can create an account on your project.
-4. **Authentication → Users → Add user → Create new user**: your email and a
-   password, with **Auto Confirm User** ticked. This is the email and password
-   the app asks for when it opens.
-5. **Project Settings → API**: copy the **Project URL** and the **anon public**
-   key into `CLOUD.url` and `CLOUD.anonKey` in `js/config.js`, then deploy.
-   The anon key is meant to be public; the RLS policies are what protect the data.
-
-**Moving your existing data in:** export a backup first (**More → Data →
-Export all data**). Then open the updated app on the phone that holds the data
-and sign in — do the phone first, before any other device. The first sign-in on a device does this:
-
-| Cloud | This device | Result |
+| kind | id | what |
 |---|---|---|
-| empty | has data | everything on the device is uploaded |
-| has data | new (no workouts or custom exercises) | the cloud copy is downloaded |
-| has data | has data | both are kept; where the same record differs, the device wins |
+| `program` | programme id | a programme with its days and prescriptions |
+| `exercise` | exercise id | a custom exercise, or your edits to a built-in one |
+| `session` | session id | one workout, with every set |
+| `profile` | `main` | settings (units, steps, rest timer…) and which built-in programmes were added |
+| `backup` | `last` | the safety copy taken before a delete, import or reset (**More → Data → Restore last backup**) |
 
-After that, sync runs automatically a couple of seconds after each change, when
-the app comes back to the foreground or online, and every five minutes. Changes
-from other devices are never loaded during a workout or while a day is being
-edited; they arrive once you leave that screen. If the same record was changed
-on two devices before either synced, the device that syncs last wins.
+Row level security: owner only, plus "trusted device only" (a device signed out from the Devices panel
+loses access at once). No access for `anon`. The table definition is in `supabase/migrations/` (already applied).
 
-Signing out keeps everything on the device. **Reset application** while signed
-in clears the device and downloads the cloud copy again. The cloud copy is left alone.
+How the app uses it (`js/cloud.js`):
+- At start everything is downloaded into memory; the screens work from there (`js/storage.js`).
+- A change is sent a couple of seconds after it is made, and straight away when the app goes to the background.
+- Other devices' changes are picked up when the app comes back to the front and every five minutes — never
+  during a workout or while a day is being edited; they arrive once you leave that screen. If the same record
+  was changed on two devices before either sent it, the one that sends last wins.
+- Deletes are real deletes.
+- If Supabase can't be reached at start, the app shows **Can't reach your data** with **Try again**.
+  If the connection drops while it's open, changes wait in memory and are sent when it's back:
+  keep the app open until **More → Account** says **Saved**. A new version of the app is not loaded
+  while changes are waiting or a workout is open.
+- The only thing kept in the browser is the exercise-image lookup cache (public catalogue links).
 
-### Device only
-
-Without cloud sync, everything is stored in `localStorage` on the device,
-behind the `storage` module in `js/storage.js`, and nothing is sent anywhere.
-Back up from **More → Data → Export all data**.
-
-Deleting Safari website data, or deleting the installed app, deletes the log on
-that device. Without cloud sync, that is the only copy.
-Export regularly.
+Versions before 2.0 kept a full copy in the browser and synced it to an older Supabase project. The first
+time 2.0 opens where such a copy exists, it sends any change that never reached the old database to the new
+table, then deletes the copy.
 
 ---
 
@@ -117,12 +87,11 @@ Export regularly.
 - [ ] With no connection, the download fails with a clear message and nothing else breaks
 - [ ] Revisit a workout offline: images seen before still appear (service worker cache)
 
-**Sign-in** (cloud sync configured)
-- [ ] First launch shows the sign-in screen
-- [ ] A wrong password says "Wrong email or password."
+**Sign-in**
+- [ ] A new device shows the meshari.app sign-in screen; a wrong password says "Email or password is incorrect."
 - [ ] Signing in opens Train; relaunching does not ask again
-- [ ] More → Sign out returns to the sign-in screen, and other devices stay signed in
-- [ ] No passcode screen anywhere (cloud sync on or off)
+- [ ] More → Account → Devices lists this device; Sign out this device returns to the sign-in screen
+- [ ] A device signed out from another device's Devices panel goes back to the sign-in screen
 
 **Train**
 - [ ] On a scheduled day the correct workout appears with exercise count and duration
@@ -190,19 +159,15 @@ Export regularly.
 - [ ] Importing a corrupt file is rejected and changes nothing
 - [ ] Reset asks for confirmation, and Restore last backup brings the data back
 
-**Cloud sync**
-- [ ] With `CLOUD` empty in `js/config.js`, More → Cloud sync says sync is off and nothing else changes
-- [ ] A wrong password shows the error under the form
-- [ ] First sign-in on the phone reports records uploaded; rows appear in Supabase `records`
-- [ ] `select * from workout_sets` lists the logged sets
-- [ ] Log a set, wait a few seconds → Status shows a fresh "Synced" time
-- [ ] Sign in on a second device → the same programmes and history appear, with no duplicate programmes
+**Data**
+- [ ] Log a set, wait a few seconds → More → Account shows a fresh "Saved" time; the row changes in `tracker_records`
+- [ ] Open on a second device → the same programmes and history appear, with no duplicate programmes
 - [ ] Edit on one device, reopen the other → the change appears (not while a workout is open)
-- [ ] Log in Airplane Mode, then reconnect → the sets reach the cloud
-- [ ] Sign out keeps the data on the device
+- [ ] Log in Airplane Mode (app left open), then reconnect → "Back online · changes saved" and the sets reach Supabase
+- [ ] Delete a session → it is gone on the other device too
 
 **Offline / PWA**
-- [ ] Add to Home Screen, then enable Airplane Mode → the app still launches and logs
+- [ ] Add to Home Screen, then enable Airplane Mode and relaunch → "Can't reach your data" with Try again
 - [ ] Icon and name appear correctly on the Home Screen
 - [ ] Safe areas respected on a notched iPhone (nothing under the home indicator)
 
@@ -210,6 +175,14 @@ Export regularly.
 ---
 
 ## Changelog
+
+**2.0.0**
+- Moved to the shared Supabase project "Meshari Applications" (table `tracker_records`) and to https://tracker.meshari.app
+- Sign-in through the shared `meshari-auth.js`: one sign-in per device for every meshari.app app, with a Devices panel and Sign out this device (More → Account)
+- Data lives only in Supabase; the copy in the browser is gone. With no connection at start the app says "Can't reach your data"; a connection lost mid-workout keeps changes in memory until it's back
+- Deletes are real deletes (the old sync kept a "deleted" marker row per removed session; those markers held no data and were not carried over)
+- The safety backup (Restore last backup) is now kept in your account
+- Removed the one-time 1.6.0 kg → lb relabel (already applied to all data)
 
 **1.6.1**
 - Removed the 4-digit passcode lock completely. With cloud sync, you sign in with email and password once per device and the app then opens straight away; without cloud sync it opens straight away
