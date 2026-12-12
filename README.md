@@ -5,8 +5,8 @@ Plain HTML, CSS and ES modules, with optional cloud sync to Supabase.
 
 Opening the app asks for your email and password once per device (your
 Supabase account, see **Cloud sync** below). The device then stays signed in
-until **More → Sign out**. Without cloud sync configured, the old passcode
-screen (**9977**, set in `js/config.js`) is used instead.
+until **More → Sign out** on that device. Without cloud sync configured, the
+app opens straight away. There is no passcode.
 
 Exercise images come from the ExerciseDB free tier operated by AscendAPI —
 a public endpoint, no key and no sign-up. Only the image links are stored;
@@ -118,16 +118,11 @@ Export regularly.
 - [ ] Revisit a workout offline: images seen before still appear (service worker cache)
 
 **Sign-in** (cloud sync configured)
-- [ ] First launch shows the sign-in screen, not the passcode
+- [ ] First launch shows the sign-in screen
 - [ ] A wrong password says "Wrong email or password."
 - [ ] Signing in opens Train; relaunching does not ask again
-- [ ] More → Sign out returns to the sign-in screen
-
-**Lock** (cloud sync not configured)
-- [ ] Wrong code shakes and clears; right code (9977) opens the app
-- [ ] Close and relaunch → passcode asked again
-- [ ] More → "Stay unlocked on this device" on → relaunch skips the passcode
-- [ ] More → Lock now returns to the passcode screen
+- [ ] More → Sign out returns to the sign-in screen, and other devices stay signed in
+- [ ] No passcode screen anywhere (cloud sync on or off)
 
 **Train**
 - [ ] On a scheduled day the correct workout appears with exercise count and duration
@@ -215,6 +210,10 @@ Export regularly.
 ---
 
 ## Changelog
+
+**1.6.1**
+- Removed the 4-digit passcode lock completely. With cloud sync, you sign in with email and password once per device and the app then opens straight away; without cloud sync it opens straight away
+- Sign out now signs out only the device you're on; your other devices stay signed in
 
 **1.6.0**
 - Pounds are now the default weight unit everywhere: new prescriptions, the weight fields while logging, set summaries, the Train screen's volume and CSV export. More → Settings → Units still switches to KG

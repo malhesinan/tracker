@@ -2,7 +2,7 @@
    SIGN-IN SCREEN
    ----------------------------------------------------------------------------
    The gate when cloud sync is configured: email + password once per device,
-   then the device stays signed in until Sign out. Replaces the passcode.
+   then the device stays signed in until Sign out on that device.
    ========================================================================== */
 
 import { el, haptic } from '../util.js';

@@ -193,7 +193,8 @@ export async function signOut() {
   storage.saveSyncState(null);
   setStatus({ error: null, lastSyncAt: null });
   if (auth && navigator.onLine) {
-    try { await authRequest('logout', {}, auth.accessToken); } catch (e) { /* token already gone */ }
+    // scope=local: sign out this device only (the default would sign out every device)
+    try { await authRequest('logout?scope=local', {}, auth.accessToken); } catch (e) { /* token already gone */ }
   }
 }
 

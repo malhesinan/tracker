@@ -129,21 +129,11 @@ export const storage = {
     try { return fn(); } finally { notifyMuted -= 1; }
   },
 
-  /* Unlock state. sessionStorage by default so the passcode is asked again on
-     a fresh launch; localStorage only if the user opts in. */
-  getUnlock() {
-    try {
-      return sessionStorage.getItem(STORAGE_KEYS.unlock) === '1'
-        || adapter.get(STORAGE_KEYS.unlock) === '1';
-    } catch (e) { return false; }
-  },
-  setUnlock(value, remember) {
-    try {
-      if (value) sessionStorage.setItem(STORAGE_KEYS.unlock, '1');
-      else sessionStorage.removeItem(STORAGE_KEYS.unlock);
-    } catch (e) { /* private mode */ }
-    if (remember && value) adapter.set(STORAGE_KEYS.unlock, '1');
-    if (!remember || !value) adapter.remove(STORAGE_KEYS.unlock);
+  /* The passcode lock was removed in 1.6.1. Clears the unlock flag older versions kept. */
+  forgetUnlock() {
+    try { sessionStorage.removeItem(STORAGE_KEYS.unlock); } catch (e) { /* private mode */ }
+    adapter.remove(STORAGE_KEYS.unlock);
+    adapter.remove(LEGACY_KEYS.unlock);
   },
 
   /* --- safety net ------------------------------------------------------- */

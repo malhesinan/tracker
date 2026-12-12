@@ -7,15 +7,9 @@ export const APP = {
   name: 'Workout Tracker',
   shortName: 'Workout',
   tagline: 'Training log',
-  version: '1.6.0',
+  version: '1.6.1',
   schemaVersion: 4
 };
-
-/* The lock-screen passcode.
-   NOTE: this is a privacy screen, not security. Everything runs in the browser,
-   so anyone with the device and developer tools can read the data regardless.
-   It stops someone picking up an unlocked phone and poking around. */
-export const PASSCODE = '9977';
 
 const PREFIX = 'wt.';
 
@@ -26,7 +20,7 @@ export const STORAGE_KEYS = {
   settings:   PREFIX + 'settings',
   meta:       PREFIX + 'meta',
   backup:     PREFIX + 'backup',
-  unlock:     PREFIX + 'unlock',
+  unlock:     PREFIX + 'unlock',      // passcode era (removed in 1.6.1); only cleared now
   imageCache: PREFIX + 'imagecache',
   auth:       PREFIX + 'auth',
   sync:       PREFIX + 'sync'
@@ -72,7 +66,8 @@ export const CLOUD = {
   anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV2bXFqdnRpbnNvdW5sY2dtdG5rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MTQ2MDcsImV4cCI6MjEwNzQ5MDYwN30.iD-yAjvxantlLXEwQ6zlbr66zAIy0ScoHceoHSGbOHM',
   table: 'records',
   syncDelayMs: 2000,
-  /* Settings that belong to one device and are never synced. */
+  /* Settings that belong to one device and are never synced.
+     ('rememberUnlock' is from the removed passcode lock: kept here so an old value is never uploaded.) */
   deviceOnlySettings: ['rememberUnlock', 'firstRun']
 };
 
@@ -87,7 +82,6 @@ export const DEFAULT_SETTINGS = {
   keepAwake: true,
   weekStartsOn: 0,             // 0 = Sunday
   confirmDeletes: true,
-  rememberUnlock: false,       // stay unlocked on this device
   exerciseImages: true,        // fetch demonstration images from ExerciseDB
   firstRun: true
 };

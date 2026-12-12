@@ -7,7 +7,7 @@
    whole shell, takes over at once, and the page reloads itself (see app.js).
    ========================================================================== */
 
-const VERSION = 'workout-tracker-v1.6.0';
+const VERSION = 'workout-tracker-v1.6.1';
 const SHELL = [
   './',
   './index.html',
@@ -25,7 +25,6 @@ const SHELL = [
   './js/data/exercises.js',
   './js/data/seed.js',
   './js/ui/components.js',
-  './js/ui/lock.js',
   './js/ui/signin.js',
   './js/ui/train.js',
   './js/ui/workout.js',

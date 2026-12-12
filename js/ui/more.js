@@ -64,22 +64,6 @@ export function renderMore(root, ctx) {
     { label: 'Programmes', hint: `${getPrograms().length} saved`, run: () => ctx.go({ tab: 'program', name: 'programList' }) }
   ]));
 
-  /* ------------------------------------------------------------ lock
-     Only without cloud sync — with it, the account sign-in is the gate. */
-  if (!cloudConfigured()) {
-    screen.appendChild(sectionHead('Lock screen'));
-    const lockCard = el('div', { class: 'card' });
-    lockCard.appendChild(switchRow('Stay unlocked on this device', s.rememberUnlock,
-      (v) => { updateSettings({ rememberUnlock: v }); storage.setUnlock(true, v); },
-      'Off means the passcode is asked every time the app is launched.'));
-    const lockNow = el('button', { class: 'btn btn-block btn-outline', type: 'button', text: 'LOCK NOW', style: 'margin-top:12px' });
-    lockNow.addEventListener('click', () => { storage.setUnlock(false, false); ctx.lock(); });
-    lockCard.appendChild(lockNow);
-    lockCard.appendChild(el('div', { class: 'hint', style: 'margin-top:12px', text:
-      'The passcode keeps the app private on a shared phone. It is not encryption — anyone with the unlocked device and a browser console can read the stored data.' }));
-    screen.appendChild(lockCard);
-  }
-
   /* ------------------------------------------------------------ cloud */
   screen.appendChild(sectionHead('Cloud sync'));
   screen.appendChild(cloudCard(ctx));

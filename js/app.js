@@ -6,7 +6,6 @@ import { el } from './util.js';
 import { storage } from './storage.js';
 import { initStore, getActiveSession, getSettings } from './store.js';
 import { icon, closeAllSheets, toast } from './ui/components.js';
-import { showLock } from './ui/lock.js';
 import { renderTrain } from './ui/train.js';
 import { renderWorkout } from './ui/workout.js';
 import { renderProgramList, renderProgramDetail, renderDayEditor, renderLibrary } from './ui/program.js';
@@ -29,7 +28,7 @@ const EDITING_ROUTES = ['workout', 'dayEditor'];
 let route = { tab: 'train', name: 'today' };
 let leaveHooks = [];
 let viewRoot = null;
-let started = false;      // false until signed in (or the passcode is entered)
+let started = false;      // false until signed in
 let navRoot = null;
 
 const ctx = {
@@ -45,11 +44,6 @@ const ctx = {
   },
   rerender() { render(); },
   onLeave(fn) { leaveHooks.push(fn); },
-  lock() {
-    runLeaveHooks();
-    closeAllSheets();
-    showLock(() => render());
-  },
   /** Back to the sign-in screen (after Sign out, or when the session is gone). */
   requireSignIn() {
     runLeaveHooks();
@@ -130,17 +124,15 @@ function buildNav() {
 
 /* -------------------------------------------------------------------- boot */
 function boot() {
+  storage.forgetUnlock();   // the passcode was removed in 1.6.1; drop what older versions left
   initStore();
   viewRoot = document.getElementById('app');
   buildNav();
 
-  /* With cloud sync, the account sign-in is the gate (once per device).
-     Without it, the original passcode screen is. */
-  if (cloudConfigured()) {
-    if (cloudStatus().signedIn) start();
-    else showSignIn(afterSignIn);
-  } else if (storage.getUnlock()) start();
-  else showLock(start);
+  /* With cloud sync, the account sign-in is the gate: once per device, then the
+     app opens straight away. Without cloud sync there is no gate. */
+  if (cloudConfigured() && !cloudStatus().signedIn) showSignIn(afterSignIn);
+  else start();
 
   /* Keep the wall-clock timer honest after the app returns from background. */
   document.addEventListener('visibilitychange', () => {
