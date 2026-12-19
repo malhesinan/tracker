@@ -7,6 +7,7 @@ import { completedSessions, getSession, deleteSession, getExercise } from '../st
 import { sessionTotals, volumeDelta, exerciseSeries, trend, consistency, summaryStats, trainedExercises } from '../stats.js';
 import { prescriptionLabel, setLabel, estimated1RM } from '../prescription.js';
 import { topbar, icon, iconButton, emptyState, lineChart, barStrip, segmented, confirmSheet, sheet } from './components.js';
+import { isSessionSaved, onCloudStatus } from '../cloud.js';
 
 let historyTab = 'sessions';
 
@@ -156,7 +157,8 @@ export function renderSessionDetail(root, ctx, params) {
   if (params.celebrate) {
     screen.appendChild(el('div', { style: 'text-align:center;padding:10px 0 22px' }, [
       el('div', { class: 'complete-mark', style: 'margin:0 auto' }, [icon('check', 30)]),
-      el('div', { class: 'eyebrow accent', style: 'margin-top:16px', text: 'WORKOUT COMPLETE' })
+      el('div', { class: 'eyebrow accent', style: 'margin-top:16px', text: 'WORKOUT COMPLETE' }),
+      saveLine(session.id, ctx)
     ]));
   }
 
@@ -344,4 +346,25 @@ function bestOf(series) {
     });
   });
   return best;
+}
+
+/** Under WORKOUT COMPLETE: whether the finished workout has reached your account. */
+function saveLine(sessionId, ctx) {
+  const line = el('div', { class: 'tiny save-line', role: 'status', 'aria-live': 'polite' });
+  const paint = (st) => {
+    if (isSessionSaved(sessionId)) {
+      line.textContent = 'Saved to your account';
+      line.dataset.state = 'saved';
+    } else if (st && st.error) {
+      line.textContent = 'Not saved yet · keep the app open, it retries';
+      line.dataset.state = 'waiting';
+    } else {
+      line.textContent = 'Saving…';
+      line.dataset.state = 'saving';
+    }
+  };
+  paint(null);
+  const off = onCloudStatus(paint);
+  ctx.onLeave(off);
+  return line;
 }

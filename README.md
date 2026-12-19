@@ -55,11 +55,16 @@ dumbbell icon appears on the Home Screen under the name **Workout**.
 | `backup` | `last` | the safety copy taken before a delete, import or reset (**More → Data → Restore last backup**) |
 
 Row level security: owner only, plus "trusted device only" (a device signed out from the Devices panel
-loses access at once). No access for `anon`. The table definition is in `supabase/migrations/` (already applied).
+loses access at once). No access for `anon`. The table definition is in `supabase/migrations/` (all applied).
 
 How the app uses it (`js/cloud.js`):
 - At start everything is downloaded into memory; the screens work from there (`js/storage.js`).
-- A change is sent a couple of seconds after it is made, and straight away when the app goes to the background.
+- A change is sent a couple of seconds after it is made; **Finish** and **Discard** are sent at once. When the app
+  goes to the background, anything unsent leaves immediately as a keepalive request, which the browser completes
+  even after the phone freezes or closes the app. The summary after Finish says **Saved to your account** once the
+  workout is in Supabase.
+- A trigger in Supabase (`tracker_keep_newest`) keeps the newest copy of each record: a write older than what is
+  stored is skipped, so a slow request can never undo a newer change.
 - Other devices' changes are picked up when the app comes back to the front and every five minutes — never
   during a workout or while a day is being edited; they arrive once you leave that screen. If the same record
   was changed on two devices before either sent it, the one that sends last wins.
@@ -171,6 +176,9 @@ How the app uses it (`js/cloud.js`):
 ---
 
 ## Changelog
+
+**2.0.3**
+- Fix: a workout finished just before closing the app could stay open the next day. Since 2.0 nothing is kept on the phone, and Finish waited 2 seconds before sending; closing the app in that window lost it (14 and 16 Dec 2026). Finish now sends at once, unsent changes leave as a keepalive request when the app goes to the background, the summary shows **Saving… / Saved to your account**, and the new `tracker_keep_newest` trigger stops a late, older copy from overwriting a newer one
 
 **2.0.2**
 - Shared sign-in updated to `meshari-auth.js` v1.1.0: on the iPhone Home Screen app the sign-in is kept in the app's own storage, so leaving the app unopened for 7+ days no longer asks for the password again (Safari tabs unchanged)

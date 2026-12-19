@@ -18,6 +18,7 @@ import { sessionTotals } from '../stats.js';
 import { icon, iconButton, sheet, confirmSheet, toast, topbar, field, segmented, thumb } from './components.js';
 import { imageFor } from '../images.js';
 import { startRest, stop as stopRest } from './resttimer.js';
+import { saveNow } from '../cloud.js';
 
 /* Rest after the last set of an exercise, before starting the next one. */
 const BETWEEN_EXERCISES_SEC = 120;
@@ -418,6 +419,7 @@ function openMenu(session, ctx) {
           confirmLabel: 'Discard',
           onConfirm: () => {
             discardSession(session.id);
+            saveNow();
             stopRest();
             openLogId = null;
             ctx.go({ tab: 'train', name: 'today' });
@@ -510,6 +512,7 @@ function openFinish(session, ctx) {
         variant: 'btn-primary',
         onClick: ({ close }) => {
           finishSession(session.id, { rpe, energy, notes: ta.value.trim() });
+          saveNow();   // straight away: the app is often closed right after Finish
           stopRest();
           openLogId = null;
           close();

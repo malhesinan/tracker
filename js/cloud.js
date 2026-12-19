@@ -16,6 +16,14 @@
 
    Nothing is kept in the browser. If the connection drops, unsent changes
    wait in memory (keep the app open) and go out when it is back.
+
+   Closing the app (2.0.3): an iPhone freezes a Home Screen app within a
+   moment of it leaving the screen, before the normal sync can get a request
+   out, and later discards it. So when the app is hidden, unsent changes are
+   sent at once with a keepalive request, which the browser completes even
+   after the page is frozen or closed. Finish sends straight away too. In
+   Supabase a trigger keeps the newest copy of each record, so an older
+   request that lands late never overwrites a newer one.
    ========================================================================== */
 
 import { CLOUD } from './config.js';
@@ -87,8 +95,8 @@ const profileFromLocal = () => ({
 const byId = (list) => new Map((list || []).filter((x) => x && x.id).map((x) => [x.id, x]));
 
 /** Everything that syncs, as kind → Map(id → record). */
-function localSnapshot() {
-  const backup = storage.loadBackup();
+function localSnapshot({ withBackup = true } = {}) {
+  const backup = withBackup ? storage.loadBackup() : null;
   return {
     program: byId(storage.loadPrograms()),
     exercise: byId(storage.loadExercises()),
@@ -206,14 +214,16 @@ async function pull() {
 }
 
 /* ------------------------------------------------------------------- push */
-/** Send every record that changed or disappeared since it was last agreed. */
-async function push() {
-  const local = localSnapshot();
+/**
+ * What has to go out: records that changed since last agreed (ups) and
+ * records that disappeared here (dels, kind → ids). With skipBackup the large
+ * safety-copy record is left out on both sides.
+ */
+function diff(local, skipBackup = false) {
   const ups = [];
   const dels = {};
-  let count = 0;
-
   KINDS.forEach((kind) => {
+    if (skipBackup && kind === 'backup') return;
     local[kind].forEach((record, id) => {
       const key = keyOf(kind, id);
       const h = hash(record);
@@ -223,9 +233,16 @@ async function push() {
   });
   known.forEach((k, key) => {
     const [kind, id] = splitKey(key);
-    if (kind === 'profile' || (local[kind] && local[kind].has(id))) return;
+    if (kind === 'profile' || (skipBackup && kind === 'backup') || (local[kind] && local[kind].has(id))) return;
     (dels[kind] = dels[kind] || []).push(id);
   });
+  return { ups, dels };
+}
+
+/** Send every record that changed or disappeared since it was last agreed. */
+async function push() {
+  const { ups, dels } = diff(localSnapshot());
+  let count = 0;
   Object.values(dels).forEach((ids) => { count += ids.length; });
   count += ups.length;
   setStatus({ pending: count });
@@ -252,6 +269,95 @@ async function push() {
   }
   setStatus({ pending: 0 });
   return count;
+}
+
+/* --------------------------------------------------------- on the way out */
+let authSession = null;          // the signed-in session, kept current by supabase-js
+const KEEPALIVE_BUDGET = 60000;  // browsers allow 64 KB of keepalive bodies in flight
+const sentOnHide = new Map();    // 'kind:id' → hash already sent since the app was hidden
+
+/**
+ * The app is leaving the screen: send what is unsent right now, with
+ * keepalive requests started in this same call, so they leave before the
+ * phone freezes the page and finish even if it is closed. The normal sync
+ * still runs too and, if the page survives, confirms or repeats them.
+ * The safety-copy record (too big for keepalive) waits for the normal sync.
+ * Returns the number of records sent.
+ */
+function flushOnHide() {
+  if (!status.loaded || !sb || !userId || !navigator.onLine || typeof fetch !== 'function') return 0;
+  const s = authSession;
+  if (!s || !s.access_token || (s.expires_at && s.expires_at * 1000 < Date.now() + 5000)) return 0;
+  const base = String(sb.supabaseUrl || '').replace(/\/+$/, '');
+  const apikey = sb.supabaseKey;
+  if (!base || !apikey) return 0;
+
+  let ups, dels;
+  try { ({ ups, dels } = diff(localSnapshot({ withBackup: false }), true)); } catch (e) { return 0; }
+  ups = ups.filter((x) => sentOnHide.get(x.key) !== x.h);
+  // Workouts first: they are what was just being logged.
+  ups.sort((a, b) => (a.row.kind === 'session' ? 0 : 1) - (b.row.kind === 'session' ? 0 : 1));
+
+  const url = `${base}/rest/v1/${CLOUD.table}`;
+  const headers = {
+    apikey,
+    Authorization: `Bearer ${s.access_token}`,
+    'Content-Type': 'application/json',
+    Prefer: 'resolution=merge-duplicates,return=minimal'
+  };
+  const now = new Date().toISOString();
+  let budget = KEEPALIVE_BUDGET;
+  let sent = 0;
+
+  const batch = [];
+  let body = '';
+  ups.forEach((x) => {
+    const row = JSON.stringify({ ...x.row, updated_at: now });
+    const next = batch.length ? `${body.slice(0, -1)},${row}]` : `[${row}]`;
+    if (next.length > budget) return;            // too big now: the normal sync sends it
+    batch.push(x);
+    body = next;
+  });
+  if (batch.length) {
+    budget -= body.length;
+    batch.forEach((x) => sentOnHide.set(x.key, x.h));
+    sent += batch.length;
+    try {
+      fetch(`${url}?on_conflict=user_id,kind,id`, { method: 'POST', keepalive: true, headers, body })
+        .then((r) => {
+          if (!r.ok) { batch.forEach((x) => sentOnHide.delete(x.key)); return; }
+          batch.forEach((x) => known.set(x.key, { h: x.h, u: now }));
+          setStatus({});
+        })
+        .catch(() => { batch.forEach((x) => sentOnHide.delete(x.key)); });
+    } catch (e) { batch.forEach((x) => sentOnHide.delete(x.key)); }
+  }
+
+  Object.keys(dels).forEach((kind) => {
+    const ids = dels[kind].filter((id) => !sentOnHide.has(keyOf(kind, `-${id}`)));
+    if (!ids.length) return;
+    const list = ids.map((id) => `"${String(id).replace(/["\\]/g, '\\$&')}"`).join(',');
+    const q = `user_id=eq.${encodeURIComponent(userId)}&kind=eq.${encodeURIComponent(kind)}&id=in.${encodeURIComponent(`(${list})`)}`;
+    ids.forEach((id) => sentOnHide.set(keyOf(kind, `-${id}`), 'deleted'));
+    sent += ids.length;
+    try {
+      fetch(`${url}?${q}`, { method: 'DELETE', keepalive: true, headers })
+        .then((r) => {
+          if (!r.ok) { ids.forEach((id) => sentOnHide.delete(keyOf(kind, `-${id}`))); return; }
+          ids.forEach((id) => known.delete(keyOf(kind, id)));
+          setStatus({});
+        })
+        .catch(() => { ids.forEach((id) => sentOnHide.delete(keyOf(kind, `-${id}`))); });
+    } catch (e) { ids.forEach((id) => sentOnHide.delete(keyOf(kind, `-${id}`))); }
+  });
+  return sent;
+}
+
+/** True once this workout, exactly as it is here, is in Supabase. */
+export function isSessionSaved(id) {
+  const rec = storage.loadSessions().find((x) => x && x.id === id);
+  const k = known.get(keyOf('session', id));
+  return Boolean(rec && k && k.h === hash(rec));
 }
 
 /* A change made here that a running sync has not picked up yet. */
@@ -282,7 +388,8 @@ export function syncNow() {
       setStatus({ syncing: true, error: null });
       localChange = false;
       result.pushed = await push();
-      if (canApplyRemote()) {
+      // A change made while this was sending (Finish) goes out next, before any download.
+      if (canApplyRemote() && !again) {
         result.pulled = await pull();
         if (result.pulled) result.pushed += await push();   // a merged profile may need sending back
       }
@@ -308,6 +415,15 @@ export function scheduleSync(delay = CLOUD.syncDelayMs) {
   timer = setTimeout(() => { timer = null; syncNow().catch(() => { /* shown through status */ }); }, delay);
 }
 
+/** Send now instead of after the usual short wait (Finish, Discard). */
+export function saveNow() {
+  if (!status.loaded) return Promise.resolve();
+  clearTimeout(timer);
+  timer = null;
+  localChange = true;
+  return syncNow().catch(() => { /* shown through status; retried every 30 s */ });
+}
+
 /** True while a change made here has not reached Supabase yet. */
 export const hasUnsent = () => Boolean(localChange || status.pending);
 
@@ -322,6 +438,9 @@ export async function initCloud({ client, user, canApply, onRemoteData: onData }
   userId = user;
   if (canApply) canApplyRemote = canApply;
   if (onData) onRemoteData = onData;
+  if (sb.auth && typeof sb.auth.onAuthStateChange === 'function') {
+    sb.auth.onAuthStateChange((event, session) => { authSession = session || null; });
+  }
 
   const rows = await readAll('kind,id,data,updated_at');
   const snap = { program: new Map(), exercise: new Map(), session: new Map(), profile: new Map(), backup: new Map() };
@@ -340,10 +459,16 @@ export async function initCloud({ client, user, canApply, onRemoteData: onData }
   window.addEventListener('online', () => scheduleSync(0));
   window.addEventListener('offline', () => setStatus({ error: 'Offline' }));
   document.addEventListener('visibilitychange', () => {
-    // Send what is waiting before the phone suspends the app; look for news when it comes back.
-    if (document.hidden) { if (hasUnsent()) syncNow().catch(() => {}); }
-    else scheduleSync(500);
+    // Send what is waiting before the phone freezes the app; look for news when it comes back.
+    if (document.hidden) {
+      flushOnHide();
+      if (hasUnsent()) syncNow().catch(() => {});
+    } else {
+      sentOnHide.clear();
+      scheduleSync(500);
+    }
   });
+  window.addEventListener('pagehide', () => { flushOnHide(); });
   setInterval(() => { if (status.pending || status.error) scheduleSync(0); }, 30 * 1000);
   setInterval(() => scheduleSync(0), 5 * 60 * 1000);
   window.addEventListener('beforeunload', (e) => {

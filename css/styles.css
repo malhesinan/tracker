@@ -845,3 +845,7 @@ body.resting .screen:not(.no-nav) { padding-bottom: calc(var(--nav-h) + var(--sa
   .key:hover { background: var(--border); }
   .list-item:hover { background: var(--surface-3); }
 }
+
+/* Finished-workout save state (2.0.3) */
+.save-line { margin-top: 8px; color: var(--text-dim); letter-spacing: .02em; }
+.save-line[data-state="waiting"] { color: var(--warning); }
