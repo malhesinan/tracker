@@ -177,6 +177,10 @@ How the app uses it (`js/cloud.js`):
 
 ## Changelog
 
+**2.1.0**
+- Added the **Extra** programme for stand-in sessions, kept apart from the main programme. It arrives as a draft and should stay one: start its days from Train → Choose a workout, so the Nov-Dec Program stays active. Add more days to it in the Program tab
+- Two full-body days, 21 sets each: **Sat if Friday is missed** (Upper A + Lower A, in place of Lower A) and **Tue if Monday is missed** (Upper B + Lower B, in place of Lower B)
+
 **2.0.3**
 - Fix: a workout finished just before closing the app could stay open the next day. Since 2.0 nothing is kept on the phone, and Finish waited 2 seconds before sending; closing the app in that window lost it (14 and 16 Dec 2026). Finish now sends at once, unsent changes leave as a keepalive request when the app goes to the background, the summary shows **Saving… / Saved to your account**, and the new `tracker_keep_newest` trigger stops a late, older copy from overwriting a newer one
 

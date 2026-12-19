@@ -379,9 +379,74 @@ export function buildNovDecProgram() {
   };
 }
 
+/* ---------------------------------------------------------------------------
+   EXTRA — stand-in sessions, kept apart from the main programme
+   Always a draft: its days are started from Train → Choose a workout, so the
+   active programme (and the day the Train tab shows) never changes. More days
+   can be added here in the Program tab.
+
+   Each full-body day merges a missed upper day with the lower day it replaces,
+   as trained since 27 Nov: Upper A Fri → Lower A Sat, Upper B Mon → Lower B Tue.
+   21 sets each; the week keeps about 75–93% of every muscle's sets.
+   ------------------------------------------------------------------------ */
+const EXTRA_DESCRIPTION = 'Extra sessions for when you need them. Keep this programme as a draft and never make it active: '
+  + 'start its days from Train → Choose a workout, so the Nov-Dec Program stays your active programme. '
+  + 'Add more days here whenever you need them.';
+
+function extraDay(key, name, subtitle, dayOfWeek, estMinutes, notes, exercises) {
+  const d = day(name, subtitle, dayOfWeek, estMinutes, notes, exercises);
+  d.id = `day_extra_${key}`;
+  d.exercises.forEach((r, i) => { r.id = `rx_extra_${key}_${i + 1}`; });
+  return d;
+}
+
+const EXTRA_RULES = 'Same loads and RIR as the original days. Deload week: half the sets. ';
+
+export function buildExtraProgram() {
+  const now = Date.now();
+  return {
+    id: uid('prog'),
+    seedId: 'extra',
+    name: 'Extra',
+    description: EXTRA_DESCRIPTION,
+    status: 'draft',
+    createdAt: now,
+    updatedAt: now,
+    version: 1,
+    days: [
+      extraDay('sat_fri_missed', 'Sat if Friday is missed', 'Full body · Upper A + Lower A', 6, 70,
+        'Friday\'s Upper A was missed: train this on Saturday instead of Lower A, then carry on with the normal week. '
+        + EXTRA_RULES + ND_WARM_UP, [
+        rx('back_squat', [3], reps(5, 8), 180, { name: 'Back Squat (or Smith Squat)', notes: '2 RIR.' }),
+        rx('incline_dumbbell_press', [3], reps(6, 8), 150, { notes: '2 RIR.' }),
+        rx('chest_supported_row', [3], reps(6, 8), 150, { notes: '2 RIR.' }),
+        rx('romanian_deadlift', [3], reps(8, 10), 150, { notes: '2 RIR.' }),
+        rx('lat_pulldown', [3], reps(8, 10), 120, { name: 'Lat Pulldown — Wide Grip', notes: '1–2 RIR.' }),
+        rx('leg_press', [2], reps(10, 12), 120, { notes: '1–2 RIR.' }),
+        rx('seated_leg_curl', [2], reps(10, 12), 90, { notes: '1 RIR.' }),
+        rx('cable_lateral_raise', [2], reps(12, 15), 60, { name: 'Cable Lateral Raise — One Arm', notes: '0–1 RIR.' })
+      ]),
+
+      extraDay('tue_mon_missed', 'Tue if Monday is missed', 'Full body · Upper B + Lower B', 2, 65,
+        'Monday\'s Upper B was missed: train this on Tuesday instead of Lower B, then carry on with the normal week. '
+        + EXTRA_RULES + ND_WARM_UP, [
+        rx('hack_squat', [3], reps(8, 12), 150, { name: 'Hack Squat (or Leg Press)', notes: '2 RIR.' }),
+        rx('close_grip_pulldown', [3], reps(6, 10), 150, { name: 'Neutral-Grip Lat Pulldown (V-Handle)', notes: '2 RIR.' }),
+        rx('machine_chest_press', [3], reps(8, 12), 120, { name: 'Machine Chest Press (or Dip)', notes: '1–2 RIR.' }),
+        rx('hip_thrust', [3], reps(8, 12), 120, { name: 'Hip Thrust (or 45° Back Extension)', notes: '1–2 RIR.' }),
+        rx('seated_cable_row', [3], reps(10, 12), 90, { name: 'Seated Cable Row — Neutral Grip', notes: '1 RIR.' }),
+        rx('lying_leg_curl', [2], reps(10, 12), 90, { notes: '0–1 RIR.' }),
+        rx('dumbbell_lateral_raise', [2], reps(12, 15), 60, { notes: '0–1 RIR.' }),
+        rx('cable_crunch', [2], reps(10, 15), 60, { notes: '0–1 RIR.' })
+      ])
+    ]
+  };
+}
+
 /** Everything the app seeds on first run, keyed by a stable seedId. */
 export const SEED_BUILDERS = [
   { seedId: 'fat-loss-block', build: buildSeedProgram },
   { seedId: 'pt-program', build: buildPTProgram },
-  { seedId: 'nov-dec-program', build: buildNovDecProgram }
+  { seedId: 'nov-dec-program', build: buildNovDecProgram },
+  { seedId: 'extra', build: buildExtraProgram }
 ];
