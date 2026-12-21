@@ -71,6 +71,7 @@ export function exerciseSeries(exerciseId) {
       sessionId: h.sessionId,
       sets: h.sets,
       prescription: h.prescription,
+      notes: (h.notes || '').trim(),
       topWeight,
       e1rm: Math.round(topE1rm * 10) / 10,
       volume: Math.round(volume),

@@ -113,6 +113,7 @@ How the app uses it (`js/cloud.js`):
 - [ ] Last session's numbers appear as grey placeholders
 - [ ] Last session's exercise note shows under its sets in the LAST SESSION box
 - [ ] Tapping the LAST SESSION box (or All N sessions) opens the exercise's history panel over the workout; with a rest running, its time shows in the panel header and keeps counting
+- [ ] In that panel (and History → Exercises), a session with an exercise note shows the note under its sets; sessions without one show no empty line
 - [ ] Closing the panel (X, the dimmed strip, or dragging the header down) returns to the same open card and set
 
 **Prescription types**
@@ -178,6 +179,9 @@ How the app uses it (`js/cloud.js`):
 ---
 
 ## Changelog
+
+**2.2.2**
+- An exercise's history (**All N sessions** in a workout, and History → Exercises) now shows the note written on that exercise under each session's sets, in a grey box labelled **Note**, so the numbers come with their reason
 
 **2.2.1**
 - Removed the chart from an exercise's history (the workout panel and History → Exercises), with its metric switch (Est. 1RM / Top set / Volume) and the Trend line above it

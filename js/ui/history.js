@@ -308,6 +308,13 @@ function exerciseHistoryContent(exerciseId) {
         style: s.prs && s.prs.length ? 'border-color:var(--accent);color:var(--accent)' : '',
         text: setLabel(s, p.prescription)
       }))));
+    // The note written on this exercise that day: it explains the numbers above.
+    if (p.notes) {
+      card.appendChild(el('div', { class: 'hist-note' }, [
+        el('div', { class: 'hist-note-k', text: 'NOTE' }),
+        el('div', { class: 'hist-note-v', text: p.notes })
+      ]));
+    }
     wrap.appendChild(card);
   });
 
