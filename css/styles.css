@@ -803,6 +803,12 @@ body.resting .screen:not(.no-nav) { padding-bottom: calc(var(--nav-h) + var(--sa
 .stat-grid .cell { background: var(--surface); padding: var(--s4) var(--s3); text-align: center; }
 .stat-grid .v { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .stat-grid .k { font-size: 9.5px; font-weight: 800; letter-spacing: 0.14em; color: var(--text-dim); text-transform: uppercase; margin-top: 3px; }
+.record-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; box-shadow: var(--shadow-sm); }
+.record-grid.one { grid-template-columns: minmax(0, 1fr); }
+.record { background: var(--surface); padding: var(--s3) var(--s4) 14px; }
+.record-k { font-size: 10.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-muted); }
+.record-v { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin-top: 4px; line-height: 1.2; }
+.record-n { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); margin-top: 3px; }
 
 .day-block { border-left: 2px solid var(--border); padding-left: var(--s4); margin-bottom: var(--s5); }
 .day-block.active { border-left-color: var(--accent); }

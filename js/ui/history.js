@@ -6,7 +6,7 @@ import { el, num, mmss, mmssPadded, shortDate, longDate, monthKey, relativeDay, 
 import { completedSessions, getSession, deleteSession, getExercise } from '../store.js';
 import { sessionTotals, volumeDelta, exerciseSeries, trend, consistency, summaryStats, trainedExercises } from '../stats.js';
 import { prescriptionLabel, setLabel, estimated1RM } from '../prescription.js';
-import { topbar, icon, iconButton, emptyState, lineChart, barStrip, segmented, confirmSheet, sheet } from './components.js';
+import { topbar, icon, iconButton, emptyState, barStrip, segmented, confirmSheet, sheet } from './components.js';
 import { isSessionSaved, onCloudStatus } from '../cloud.js';
 import { restStatus } from './resttimer.js';
 
@@ -258,7 +258,7 @@ export function renderExerciseDetail(root, ctx, params) {
 }
 
 /* ============================================ EXERCISE HISTORY (shared) */
-/** Latest / previous / best, trend, chart and every session, newest first.
+/** Latest / previous / best and every session, newest first.
     Used by the History tab page and by the panel opened during a workout. */
 function exerciseHistoryContent(exerciseId) {
   const series = exerciseSeries(exerciseId);
@@ -272,48 +272,24 @@ function exerciseHistoryContent(exerciseId) {
     return wrap;
   }
 
-  const latest = series[series.length - 1];
-  const previous = series.length > 1 ? series[series.length - 2] : null;
-  const weighted = series.some((p) => p.topWeight > 0);
-
-  const bestSet = bestOf(series);
-  const t = trend(series, weighted ? 'e1rm' : 'volume');
-
-  wrap.appendChild(el('div', { class: 'stat-grid' }, [
-    statCell(topLine(latest, weighted), relativeDay(latest.date)),
-    statCell(previous ? topLine(previous, weighted) : '—', 'Previous'),
-    statCell(bestSet.label, 'Best')
-  ]));
-
-  wrap.appendChild(el('div', { class: 'row between', style: 'margin-top:16px' }, [
-    el('div', { class: 'eyebrow', text: 'Trend' }),
-    el('div', { class: `h2 trend-${t.direction}`, text: `${t.arrow} ${t.delta > 0 ? '+' : ''}${t.delta}%` })
-  ]));
-
-  /* chart selector */
-  let metric = weighted ? 'e1rm' : 'volume';
-  const chartHost = el('div', { style: 'margin-top:16px' });
-
-  const options = weighted
-    ? [{ label: 'Est. 1RM', value: 'e1rm' }, { label: 'Top set', value: 'topWeight' }, { label: 'Volume', value: 'volume' }]
-    : [{ label: 'Volume', value: 'volume' }, { label: 'Reps', value: 'reps' }, { label: 'Time', value: 'time' }];
-
-  const seg = segmented(options, metric, (v) => { metric = v; drawChart(); });
-  wrap.appendChild(seg);
-  wrap.appendChild(chartHost);
-
-  function drawChart() {
-    chartHost.innerHTML = '';
-    const points = series.filter((p) => p[metric] > 0).map((p) => ({ x: p.date, y: p[metric] }));
-    chartHost.appendChild(lineChart(points, {
-      format: (v) => (metric === 'time' ? mmss(v) : String(Math.round(v)))
-    }));
-    chartHost.appendChild(el('div', { class: 'row between', style: 'margin-top:4px' }, [
-      el('div', { class: 'tiny dim', text: shortDate(series[0].date) }),
-      el('div', { class: 'tiny dim', text: shortDate(series[series.length - 1].date) })
-    ]));
+  /* One record at the top: the heaviest set ever. Exercises without a load
+     (reps, time, distance) or with assistance show their best set instead:
+     most reps, longest or farthest. */
+  const assisted = series.some((p) => p.prescription && p.prescription.load && p.prescription.load.type === 'assisted');
+  const weighted = !assisted && series.some((p) => p.topWeight > 0);
+  let record;
+  if (weighted) {
+    const heavy = heaviestOf(series);
+    record = recordCell('Heaviest set', heavy.label,
+      heavy.times > 1 ? `${heavy.times}× · last ${shortDate(heavy.last)}` : `on ${shortDate(heavy.last)}`);
+  } else {
+    const best = bestOf(series);
+    const kind = best.set && Number(best.set.reps) ? 'Most reps'
+      : best.set && Number(best.set.timeSec) ? 'Longest'
+        : best.set && Number(best.set.distance) ? 'Farthest' : 'Best set';
+    record = recordCell(kind, best.label, best.date ? `on ${shortDate(best.date)}` : '');
   }
-  drawChart();
+  wrap.appendChild(el('div', { class: 'record-grid one' }, [record]));
 
   wrap.appendChild(el('div', { class: 'section-head' }, [el('div', { class: 'eyebrow', text: 'Session by session' })]));
 
@@ -372,21 +348,39 @@ export function openExerciseHistory(exerciseId, { title, equipment } = {}) {
   });
 }
 
-function topLine(point, weighted) {
-  if (weighted) return `${num(point.topWeight)}`;
-  if (point.time) return mmss(point.time);
-  if (point.distance) return `${num(point.distance)}`;
-  return String(point.reps);
+function recordCell(label, value, note) {
+  return el('div', { class: 'record' }, [
+    el('div', { class: 'record-k', text: label }),
+    el('div', { class: 'record-v num', text: value }),
+    note ? el('div', { class: 'record-n', text: note }) : null
+  ]);
+}
+
+/** Heaviest weight in any completed set (most reps at it breaks a tie), how
+    many sessions had that exact set, and the last time it was done. */
+function heaviestOf(series) {
+  let top = null;
+  series.forEach((p) => {
+    p.sets.forEach((s) => {
+      const w = Number(s.weight) || 0;
+      const r = Number(s.reps) || 0;
+      if (w <= 0) return;
+      if (!top || w > top.w || (w === top.w && r > top.r)) top = { w, r, set: s, rx: p.prescription };
+    });
+  });
+  if (!top) return { label: '—', times: 0, last: 0 };
+  const hits = series.filter((p) => p.sets.some((s) => (Number(s.weight) || 0) === top.w && (Number(s.reps) || 0) === top.r));
+  return { label: setLabel(top.set, top.rx), times: hits.length, last: hits[hits.length - 1].date };
 }
 
 function bestOf(series) {
-  let best = { value: 0, label: '—' };
+  let best = { value: 0, label: '—', date: 0, set: null };
   series.forEach((p) => {
     p.sets.forEach((s) => {
       const w = Number(s.weight) || 0;
       const score = w ? estimated1RM(s) : (Number(s.reps) || Number(s.timeSec) || Number(s.distance) || 0);
       if (score > best.value) {
-        best = { value: score, label: setLabel(s, p.prescription) };
+        best = { value: score, label: setLabel(s, p.prescription), date: p.date, set: s };
       }
     });
   });

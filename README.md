@@ -179,8 +179,12 @@ How the app uses it (`js/cloud.js`):
 
 ## Changelog
 
+**2.2.1**
+- Removed the chart from an exercise's history (the workout panel and History → Exercises), with its metric switch (Est. 1RM / Top set / Volume) and the Trend line above it
+- The three unlabelled boxes at the top (latest, previous, best) are now one labelled box: **Heaviest set** (the heaviest weight ever, most reps at it, how many sessions had it and the last time). Exercises without a weight show **Most reps**, **Longest** or **Farthest** instead. The old Best ranked sets by estimated 1RM and could pick a high-rep light set
+
 **2.2.0**
-- During a workout, the **Last session** box on an exercise now opens every past session of that exercise: tap it (or **All N sessions**) and a panel slides up over the workout with the same view as History → Exercises (latest, previous and best, trend, chart and each session's sets). The rest timer keeps running and shows in the panel header. Close it with the X, by tapping the dimmed strip at the top, or by dragging the header down; the workout stays where you left it
+- During a workout, the **Last session** box on an exercise now opens every past session of that exercise: tap it (or **All N sessions**) and a panel slides up over the workout with the same view as History → Exercises (latest, previous and best, trend, chart and each session's sets; the chart and trend were removed in 2.2.1). The rest timer keeps running and shows in the panel header. Close it with the X, by tapping the dimmed strip at the top, or by dragging the header down; the workout stays where you left it
 
 **2.1.0**
 - Added the **Extra** programme for stand-in sessions, kept apart from the main programme. It arrives as a draft and should stay one: start its days from Train → Choose a workout, so the Nov-Dec Program stays active. Add more days to it in the Program tab
