@@ -167,6 +167,17 @@ export function stop() {
 
 export const isResting = () => state.running || state.finished;
 
+/** Read-only snapshot for other views (the exercise history panel shows it). */
+export function restStatus() {
+  const live = state.running && !state.paused;
+  return {
+    active: state.running || state.finished,
+    paused: state.paused,
+    finished: state.finished,
+    remainingMs: live ? Math.max(0, state.endsAt - Date.now()) : state.remainingMs
+  };
+}
+
 /** Re-sync after the app returns from the background. */
 export function resync() {
   if (state.running && !state.paused) loop();

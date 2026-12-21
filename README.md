@@ -112,6 +112,8 @@ How the app uses it (`js/cloud.js`):
 - [ ] COPY LAST also copies last session's exercise note (unless a note is already written)
 - [ ] Last session's numbers appear as grey placeholders
 - [ ] Last session's exercise note shows under its sets in the LAST SESSION box
+- [ ] Tapping the LAST SESSION box (or All N sessions) opens the exercise's history panel over the workout; with a rest running, its time shows in the panel header and keeps counting
+- [ ] Closing the panel (X, the dimmed strip, or dragging the header down) returns to the same open card and set
 
 **Prescription types**
 - [ ] Reps exercise shows KG + REPS
@@ -176,6 +178,9 @@ How the app uses it (`js/cloud.js`):
 ---
 
 ## Changelog
+
+**2.2.0**
+- During a workout, the **Last session** box on an exercise now opens every past session of that exercise: tap it (or **All N sessions**) and a panel slides up over the workout with the same view as History → Exercises (latest, previous and best, trend, chart and each session's sets). The rest timer keeps running and shows in the panel header. Close it with the X, by tapping the dimmed strip at the top, or by dragging the header down; the workout stays where you left it
 
 **2.1.0**
 - Added the **Extra** programme for stand-in sessions, kept apart from the main programme. It arrives as a draft and should stay one: start its days from Train → Choose a workout, so the Nov-Dec Program stays active. Add more days to it in the Program tab

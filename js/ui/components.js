@@ -73,7 +73,10 @@ const openSheets = [];
  * Bottom sheet.
  * @returns {{close:Function, body:HTMLElement, foot:HTMLElement, root:HTMLElement}}
  */
-export function sheet({ title, body, actions = [], tall = false, onClose = null, dismissible = true }) {
+export function sheet({
+  title, subtitle = '', headExtra = null, body, actions = [], tall = false,
+  onClose = null, dismissible = true, swipe = false
+}) {
   const scrim = el('div', { class: 'scrim' });
   const root = el('div', {
     class: `sheet ${tall ? 'tall' : ''}`,
@@ -84,8 +87,14 @@ export function sheet({ title, body, actions = [], tall = false, onClose = null,
 
   const grip = el('div', { class: 'sheet-grip' });
   const head = el('div', { class: 'sheet-head' }, [
-    el('div', { class: 'h', text: title || '' })
+    subtitle
+      ? el('div', { class: 'grow' }, [
+        el('div', { class: 'h', text: title || '' }),
+        el('div', { class: 'sheet-sub', text: subtitle })
+      ])
+      : el('div', { class: 'h', text: title || '' })
   ]);
+  if (headExtra) head.appendChild(headExtra);
   const closeBtn = iconButton('close', 'Close', () => close());
   head.appendChild(closeBtn);
 
@@ -110,9 +119,13 @@ export function sheet({ title, body, actions = [], tall = false, onClose = null,
     root.classList.add('show');
   });
 
+  let closed = false;
   function close() {
+    if (closed) return;
+    closed = true;
     scrim.classList.remove('show');
     root.classList.remove('show');
+    root.style.translate = '';
     setTimeout(() => { scrim.remove(); root.remove(); }, 280);
     const i = openSheets.indexOf(api);
     if (i >= 0) openSheets.splice(i, 1);
@@ -121,6 +134,38 @@ export function sheet({ title, body, actions = [], tall = false, onClose = null,
   }
 
   if (dismissible) scrim.addEventListener('click', close);
+
+  /* Drag the grip or header down to close (opt-in). The body keeps its own
+     scrolling; only the top strip moves the sheet. */
+  if (swipe && dismissible) {
+    let startY = null;
+    let dy = 0;
+    const onStart = (e) => {
+      if (e.target.closest('button')) return;
+      startY = e.touches[0].clientY;
+      dy = 0;
+      root.classList.add('dragging');
+    };
+    const onMove = (e) => {
+      if (startY === null) return;
+      dy = Math.max(0, e.touches[0].clientY - startY);
+      root.style.translate = `0 ${dy}px`;
+      if (dy > 0) e.preventDefault();
+    };
+    const onEnd = () => {
+      if (startY === null) return;
+      startY = null;
+      root.classList.remove('dragging');
+      if (dy > 80) close();
+      else root.style.translate = '';
+    };
+    [grip, head].forEach((zone) => {
+      zone.addEventListener('touchstart', onStart, { passive: true });
+      zone.addEventListener('touchmove', onMove, { passive: false });
+      zone.addEventListener('touchend', onEnd);
+      zone.addEventListener('touchcancel', onEnd);
+    });
+  }
 
   const api = { close, body: bodyWrap, foot, root };
   openSheets.push(api);

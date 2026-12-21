@@ -5,10 +5,10 @@
    time, one obvious next action, everything else recedes.
    ========================================================================== */
 
-import { el, num, mmss, mmssPadded, restLabel, shortDate, haptic, clamp } from '../util.js';
+import { el, num, mmss, mmssPadded, restLabel, shortDate, longDate, haptic, clamp } from '../util.js';
 import {
   getSession, toggleSetDone, updateSet, addSet, removeSet, updateLog,
-  copyLastSession, previousPerformance, finishSession, discardSession,
+  copyLastSession, previousPerformance, exerciseHistory, finishSession, discardSession,
   updateSession, getExercise, getSettings
 } from '../store.js';
 import {
@@ -19,6 +19,7 @@ import { icon, iconButton, sheet, confirmSheet, toast, topbar, field, segmented,
 import { imageFor } from '../images.js';
 import { startRest, stop as stopRest } from './resttimer.js';
 import { saveNow } from '../cloud.js';
+import { openExerciseHistory } from './history.js';
 
 /* Rest after the last set of an exercise, before starting the next one. */
 const BETWEEN_EXERCISES_SEC = 120;
@@ -141,17 +142,38 @@ function exerciseCard(session, log, index, ctx, screen) {
   const cue = rx.cue || (ex.coachingCues && ex.coachingCues[0]);
   if (cue) body.appendChild(el('div', { class: 'cue', text: cue }));
 
-  /* previous performance */
+  /* previous performance — tap it for every past session of this exercise */
   const prev = previousPerformance(log.exerciseId, session.id);
   if (prev) {
-    body.appendChild(el('div', { class: 'last-session' }, [
+    const past = exerciseHistory(log.exerciseId);
+    const box = el('div', { class: `last-session ${past.length ? 'tappable' : ''}` }, [
       el('div', { class: 'ls-head' }, [
         el('div', { class: 'eyebrow', text: 'LAST SESSION' }),
         el('div', { class: 'tiny dim', text: shortDate(prev.date) })
       ]),
       el('div', { class: 'ls-sets' }, prev.sets.map((s) => el('div', { class: 'ls-set', text: setLabel(s, rx) }))),
       prev.notes ? el('div', { class: 'ls-note', text: prev.notes }) : null
-    ]));
+    ]);
+    if (past.length) {
+      const first = past[past.length - 1].date;
+      const sameYear = new Date(first).getFullYear() === new Date().getFullYear();
+      box.appendChild(el('button', {
+        class: 'ls-all',
+        type: 'button',
+        'aria-label': `Show all ${past.length} past sessions of ${log.name}`
+      }, [
+        el('span', { class: 'ls-all-label', text: past.length > 1 ? `ALL ${past.length} SESSIONS` : 'OPEN HISTORY' }),
+        el('span', { class: 'ls-all-since' }, [
+          `since ${sameYear ? shortDate(first) : longDate(first)}`,
+          icon('chevron', 16)
+        ])
+      ]));
+      box.addEventListener('click', () => {
+        haptic(6);
+        openExerciseHistory(log.exerciseId, { title: log.name, equipment: log.equipment });
+      });
+    }
+    body.appendChild(box);
   }
 
   /* set table */

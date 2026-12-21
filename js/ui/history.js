@@ -2,12 +2,13 @@
    HISTORY — what I did, and whether it is going anywhere.
    ========================================================================== */
 
-import { el, num, mmss, shortDate, longDate, monthKey, relativeDay, timeOfDay, restLabel } from '../util.js';
+import { el, num, mmss, mmssPadded, shortDate, longDate, monthKey, relativeDay, timeOfDay, restLabel } from '../util.js';
 import { completedSessions, getSession, deleteSession, getExercise } from '../store.js';
 import { sessionTotals, volumeDelta, exerciseSeries, trend, consistency, summaryStats, trainedExercises } from '../stats.js';
 import { prescriptionLabel, setLabel, estimated1RM } from '../prescription.js';
 import { topbar, icon, iconButton, emptyState, lineChart, barStrip, segmented, confirmSheet, sheet } from './components.js';
 import { isSessionSaved, onCloudStatus } from '../cloud.js';
+import { restStatus } from './resttimer.js';
 
 let historyTab = 'sessions';
 
@@ -244,7 +245,6 @@ function kv(k, v) {
 /* ======================================================= EXERCISE DETAIL */
 export function renderExerciseDetail(root, ctx, params) {
   const ex = getExercise(params.exerciseId);
-  const series = exerciseSeries(params.exerciseId);
 
   root.innerHTML = '';
   root.appendChild(topbar({
@@ -254,13 +254,22 @@ export function renderExerciseDetail(root, ctx, params) {
   }));
   const screen = el('div', { class: 'screen' });
   root.appendChild(screen);
+  screen.appendChild(exerciseHistoryContent(params.exerciseId));
+}
+
+/* ============================================ EXERCISE HISTORY (shared) */
+/** Latest / previous / best, trend, chart and every session, newest first.
+    Used by the History tab page and by the panel opened during a workout. */
+function exerciseHistoryContent(exerciseId) {
+  const series = exerciseSeries(exerciseId);
+  const wrap = el('div', { class: 'ex-history' });
 
   if (!series.length) {
-    screen.appendChild(emptyState({
+    wrap.appendChild(emptyState({
       title: 'No history',
       message: 'Log this exercise in a workout and its progression appears here.'
     }));
-    return;
+    return wrap;
   }
 
   const latest = series[series.length - 1];
@@ -270,13 +279,13 @@ export function renderExerciseDetail(root, ctx, params) {
   const bestSet = bestOf(series);
   const t = trend(series, weighted ? 'e1rm' : 'volume');
 
-  screen.appendChild(el('div', { class: 'stat-grid' }, [
+  wrap.appendChild(el('div', { class: 'stat-grid' }, [
     statCell(topLine(latest, weighted), relativeDay(latest.date)),
     statCell(previous ? topLine(previous, weighted) : '—', 'Previous'),
     statCell(bestSet.label, 'Best')
   ]));
 
-  screen.appendChild(el('div', { class: 'row between', style: 'margin-top:16px' }, [
+  wrap.appendChild(el('div', { class: 'row between', style: 'margin-top:16px' }, [
     el('div', { class: 'eyebrow', text: 'Trend' }),
     el('div', { class: `h2 trend-${t.direction}`, text: `${t.arrow} ${t.delta > 0 ? '+' : ''}${t.delta}%` })
   ]));
@@ -290,8 +299,8 @@ export function renderExerciseDetail(root, ctx, params) {
     : [{ label: 'Volume', value: 'volume' }, { label: 'Reps', value: 'reps' }, { label: 'Time', value: 'time' }];
 
   const seg = segmented(options, metric, (v) => { metric = v; drawChart(); });
-  screen.appendChild(seg);
-  screen.appendChild(chartHost);
+  wrap.appendChild(seg);
+  wrap.appendChild(chartHost);
 
   function drawChart() {
     chartHost.innerHTML = '';
@@ -306,7 +315,7 @@ export function renderExerciseDetail(root, ctx, params) {
   }
   drawChart();
 
-  screen.appendChild(el('div', { class: 'section-head' }, [el('div', { class: 'eyebrow', text: 'Session by session' })]));
+  wrap.appendChild(el('div', { class: 'section-head' }, [el('div', { class: 'eyebrow', text: 'Session by session' })]));
 
   [...series].reverse().forEach((p) => {
     const card = el('div', { class: 'card', style: 'margin-bottom:10px' });
@@ -323,7 +332,43 @@ export function renderExerciseDetail(root, ctx, params) {
         style: s.prs && s.prs.length ? 'border-color:var(--accent);color:var(--accent)' : '',
         text: setLabel(s, p.prescription)
       }))));
-    screen.appendChild(card);
+    wrap.appendChild(card);
+  });
+
+  return wrap;
+}
+
+/** The same history in a panel over the workout. Closing it (X, the dimmed
+    strip, or dragging the header down) leaves the workout exactly as it was;
+    the rest timer keeps running and its time shows in the panel header. */
+export function openExerciseHistory(exerciseId, { title, equipment } = {}) {
+  const ex = getExercise(exerciseId);
+
+  const pill = el('div', { class: 'rest-pill', role: 'timer', 'aria-live': 'off', hidden: true }, [
+    icon('timer', 14),
+    el('span', { text: '' })
+  ]);
+  const pillText = pill.lastChild;
+  const paintRest = () => {
+    const st = restStatus();
+    pill.hidden = !st.active;
+    if (!st.active) return;
+    pill.classList.toggle('done', st.finished);
+    pillText.textContent = st.finished
+      ? 'REST DONE'
+      : `REST ${mmssPadded(st.remainingMs / 1000)}${st.paused ? ' · PAUSED' : ''}`;
+  };
+  paintRest();
+  const restTick = setInterval(paintRest, 250);
+
+  return sheet({
+    title: title || ex.name,
+    subtitle: `${ex.category} · ${equipment || ex.equipment}`,
+    headExtra: pill,
+    body: exerciseHistoryContent(exerciseId),
+    tall: true,
+    swipe: true,
+    onClose: () => clearInterval(restTick)
   });
 }
 

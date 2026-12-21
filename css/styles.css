@@ -421,6 +421,23 @@ h1, h2, h3, h4, p { margin: 0; }
   padding: 4px 8px; border-radius: 6px; color: var(--text-muted);
 }
 
+/* Last session → every past session of this exercise (2.2.0) */
+.last-session.tappable { cursor: pointer; overflow: hidden; }
+.ls-all {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s2);
+  width: calc(100% + 2 * var(--s3));
+  margin: 10px calc(-1 * var(--s3)) calc(-1 * var(--s3));
+  padding: 0 var(--s3);
+  min-height: 44px;
+  border-top: 1px solid var(--border);
+  background: #FFF3EE;
+  text-align: left;
+}
+.ls-all:active { background: #FFE6DB; }
+.ls-all-label { font-size: 12px; font-weight: 800; letter-spacing: 0.1em; color: var(--accent-dark); }
+.ls-all-since { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; }
+.ls-all-since svg { color: var(--accent-dark); stroke-width: 2.4; }
+
 /* ----------------------------------------------------------- set rows */
 .set-head {
   display: grid;
@@ -565,9 +582,10 @@ h1, h2, h3, h4, p { margin: 0; }
   border-radius: var(--r-lg) var(--r-lg) 0 0;
   box-shadow: var(--shadow);
   transform: translateY(100%);
-  transition: transform .3s cubic-bezier(.2,.9,.2,1);
+  transition: transform .3s cubic-bezier(.2,.9,.2,1), translate .2s ease;
   padding-bottom: var(--sab);
 }
+.sheet.dragging { transition: none; }
 .sheet.show { transform: translateY(0); }
 .sheet-grip { width: 38px; height: 4px; border-radius: 2px; background: var(--border-strong); margin: 10px auto 2px; }
 .sheet-head {
@@ -576,6 +594,18 @@ h1, h2, h3, h4, p { margin: 0; }
   border-bottom: 1px solid var(--border);
 }
 .sheet-head .h { flex: 1; font-size: 14px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
+.sheet-sub { font-size: 11.5px; color: var(--text-dim); letter-spacing: 0.1em; text-transform: uppercase; margin-top: 2px; }
+.rest-pill {
+  flex: none;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #FFF3EE; color: var(--accent-dark);
+  font-size: 12px; font-weight: 800; letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.rest-pill[hidden] { display: none; }
+.rest-pill.done { background: var(--accent); color: #fff; }
 .sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: var(--s4); }
 .sheet-foot {
   padding: var(--s3) var(--s4) var(--s4);
