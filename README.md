@@ -8,7 +8,7 @@ plain HTML, CSS and ES modules.
   (the custom domain lives in the repo's Pages settings; `CNAME` is kept for reference).
 - Data lives only in Supabase (shared project "Meshari Applications", ref `owrcahkigdriklkgvqha`, Mumbai),
   table `public.tracker_records`. Nothing personal is kept in the browser — see **Where the data lives**.
-- Sign-in: `meshari-auth.js` (shared module, v1.2.0, unchanged copy). A new device asks for email and
+- Sign-in: `meshari-auth.js` (shared module, v1.2.1, unchanged copy). A new device asks for email and
   password, then a 6-digit authenticator code, once; after that it opens straight away. One sign-in per device covers every `*.meshari.app` app.
   **More → Account** has **Devices** and **Sign out this device**.
 
@@ -179,6 +179,9 @@ How the app uses it (`js/cloud.js`):
 ---
 
 ## Changelog
+
+**2.2.4**
+- Shared sign-in updated to `meshari-auth.js` v1.2.1: the one-time authenticator setup no longer shows "Factor not found" when two setup screens were open (a code from the newer QR code is accepted; otherwise a fresh QR code appears with a plain sentence). No change to the tracker itself.
 
 **2.2.3**
 - Shared sign-in updated to `meshari-auth.js` v1.2.0: a new device now also asks for a 6-digit code from the authenticator app, once (password, then code; after that the device opens straight away as before). The first open after this update offers the one-time authenticator setup. No change to the tracker itself.
