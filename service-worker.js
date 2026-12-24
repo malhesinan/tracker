@@ -9,13 +9,13 @@
    itself once nothing is waiting to be sent (see app.js).
    ========================================================================== */
 
-const VERSION = 'workout-tracker-v2.2.4';
-const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js';
+const VERSION = 'workout-tracker-v2.2.5';
 const SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './meshari-auth.js',
+  './vendor/supabase-js-2.120.0.js', // the Supabase library, loaded by meshari-auth.js from beside itself (same name there)
   './css/styles.css',
   './js/app.js',
   './js/config.js',
@@ -98,20 +98,6 @@ self.addEventListener('fetch', (event) => {
           .catch(() => cached);
         return cached || network;
       })
-    );
-    return;
-  }
-
-  // The pinned supabase-js file (loaded by meshari-auth.js): never changes, so cache first.
-  if (request.url === SUPABASE_JS) {
-    event.respondWith(
-      caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-        if (response && (response.ok || response.type === 'opaque')) {
-          const copy = response.clone();
-          caches.open(VERSION).then((cache) => cache.put(request, copy));
-        }
-        return response;
-      }))
     );
     return;
   }

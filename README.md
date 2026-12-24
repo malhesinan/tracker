@@ -8,7 +8,9 @@ plain HTML, CSS and ES modules.
   (the custom domain lives in the repo's Pages settings; `CNAME` is kept for reference).
 - Data lives only in Supabase (shared project "Meshari Applications", ref `owrcahkigdriklkgvqha`, Mumbai),
   table `public.tracker_records`. Nothing personal is kept in the browser — see **Where the data lives**.
-- Sign-in: `meshari-auth.js` (shared module, v1.2.1, unchanged copy). A new device asks for email and
+- Sign-in: `meshari-auth.js` (shared module, v1.2.2, unchanged copy), which loads the Supabase library from
+  `vendor/supabase-js-2.120.0.js` beside it. No code comes from an outside server (see `vendor/README.md`
+  for where that file came from and how it was checked). A new device asks for email and
   password, then a 6-digit authenticator code, once; after that it opens straight away. One sign-in per device covers every `*.meshari.app` app.
   **More → Account** has **Devices** and **Sign out this device**.
 
@@ -179,6 +181,9 @@ How the app uses it (`js/cloud.js`):
 ---
 
 ## Changelog
+
+**2.2.5**
+- No code from outside servers any more: the Supabase library (same version, 2.120.0) is now one of the app's own files, `vendor/supabase-js-2.120.0.js`, instead of being loaded from jsDelivr. It is the unchanged file of the official npm package, checked against npm's published hash (`vendor/README.md`). Shared sign-in `meshari-auth.js` v1.2.2 loads it from beside itself; the service worker keeps it with the rest of the app's files. Exercise pictures still come from ExerciseDB (pictures can't run code). No change to the tracker itself, and no device is asked to sign in again.
 
 **2.2.4**
 - Shared sign-in updated to `meshari-auth.js` v1.2.1: the one-time authenticator setup no longer shows "Factor not found" when two setup screens were open (a code from the newer QR code is accepted; otherwise a fresh QR code appears with a plain sentence). No change to the tracker itself.
