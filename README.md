@@ -182,6 +182,9 @@ How the app uses it (`js/cloud.js`):
 
 ## Changelog
 
+**2.2.6**
+- Content-Security-Policy: `index.html` carries one `<meta http-equiv="Content-Security-Policy">` line, right after the charset line. The browser now runs scripts only from the app's own files, lets the app talk only to its Supabase project and the ExerciseDB picture catalogue, and refuses everything else (injected scripts, `eval`, frames, requests to other servers). Pictures may come from any https address, because built-in exercises use ExerciseDB, the catalogue can name other addresses and an exercise can be given a picture address by hand (pictures can't run code). The app's code is in separate files, so there is no fingerprint to refresh; if a new outside address is ever needed, add it to the line (the policy of each app is kept in `csp_tool.py` in the test pack). Service worker `workout-tracker-v2.2.6`. No change to the tracker itself.
+
 **2.2.5**
 - No code from outside servers any more: the Supabase library (same version, 2.120.0) is now one of the app's own files, `vendor/supabase-js-2.120.0.js`, instead of being loaded from jsDelivr. It is the unchanged file of the official npm package, checked against npm's published hash (`vendor/README.md`). Shared sign-in `meshari-auth.js` v1.2.2 loads it from beside itself; the service worker keeps it with the rest of the app's files. Exercise pictures still come from ExerciseDB (pictures can't run code). No change to the tracker itself, and no device is asked to sign in again.
 

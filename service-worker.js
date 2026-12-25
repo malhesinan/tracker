@@ -9,7 +9,7 @@
    itself once nothing is waiting to be sent (see app.js).
    ========================================================================== */
 
-const VERSION = 'workout-tracker-v2.2.5';
+const VERSION = 'workout-tracker-v2.2.6';
 const SHELL = [
   './',
   './index.html',

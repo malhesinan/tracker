@@ -7,7 +7,7 @@ export const APP = {
   name: 'Workout Tracker',
   shortName: 'Workout',
   tagline: 'Training log',
-  version: '2.2.5',
+  version: '2.2.6',
   schemaVersion: 4
 };
 
